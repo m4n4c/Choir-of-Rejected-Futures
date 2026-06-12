@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# Generated score exports
+counterfactual-score-*.json
+
+# Local tooling
+node_modules/
+.env
+.env.*

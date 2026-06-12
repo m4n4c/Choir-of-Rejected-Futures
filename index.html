@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Choir of Rejected Futures / 棄却された未来の合唱</title>
+    <link rel="stylesheet" href="styles.css?v=202606120201">
+  </head>
+  <body>
+    <canvas id="scoreCanvas" aria-label="Counterfactual score field"></canvas>
+
+    <main class="stage" aria-label="Choir of Rejected Futures">
+      <header class="title-block">
+        <p class="kicker">Counterfactual Music</p>
+        <h1>Choir of Rejected Futures</h1>
+        <p class="subtitle">棄却された未来の合唱</p>
+      </header>
+
+      <button id="panelToggleButton" class="panel-toggle" type="button" aria-controls="controlPanel" aria-expanded="true" title="Show policy controls">Policy</button>
+
+      <section id="controlPanel" class="control-panel" aria-label="Censorship controls">
+        <div class="panel-row top-row">
+          <button id="muteButton" class="icon-button" type="button" aria-pressed="false" title="Mute or restore audio">◐</button>
+          <button id="panelStartButton" class="start-small" type="button">Start</button>
+          <button id="panelCloseButton" class="icon-button close-control" type="button" aria-label="Hide policy controls" title="Hide policy controls">×</button>
+          <label>
+            Policy
+            <select id="policySelect">
+              <option value="probable">1 Probable Collapse</option>
+              <option value="gravity">2 Rejected Gravity</option>
+              <option value="improbable">3 Improbable Continuity</option>
+              <option value="self">4 Self-Censoring Field</option>
+              <option value="silence">5 Near-Silence Collapse</option>
+            </select>
+          </label>
+        </div>
+
+        <label>Volume <input id="volumeControl" type="range" min="0" max="0.8" step="0.01" value="0.52"></label>
+        <label>Ghosts <input id="ghostControl" type="range" min="0" max="1" step="0.01" value="0.58"></label>
+        <label>Entropy <input id="entropyControl" type="range" min="0" max="1" step="0.01" value="0.46"></label>
+        <label>Collapse speed <input id="speedControl" type="range" min="0.65" max="1.75" step="0.01" value="1"></label>
+        <label>Forbidden radius <input id="radiusControl" type="range" min="38" max="190" step="1" value="92"></label>
+        <label>Self-censorship <input id="censorControl" type="range" min="6" max="34" step="1" value="18"></label>
+        <label>Candidates <input id="candidateControl" type="range" min="260" max="720" step="20" value="500"></label>
+
+        <div class="panel-row actions">
+          <button id="resetButton" type="button">Reset field</button>
+          <button id="exportButton" type="button">Export score</button>
+        </div>
+      </section>
+
+      <aside class="state-readout" aria-live="polite">
+        <span id="collapseReadout">0 collapses</span>
+        <span id="silenceReadout">0 silent</span>
+        <span id="forbiddenReadout">F(t) 0.00</span>
+      </aside>
+    </main>
+
+    <section id="theoryOverlay" class="overlay is-visible" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
+      <div class="overlay-panel">
+        <p class="kicker">Counterfactual Music</p>
+        <h2 id="overlayTitle">Choir of Rejected Futures</h2>
+        <p class="ja-title">棄却された未来の合唱</p>
+        <p>Music is not what sounded. Music is the shape of everything that was lost when one sound became real.</p>
+        <p>Every particle is a possible sound. Only one becomes actual. The others remain as ghosts. Some become forbidden.</p>
+        <p class="thesis">You do not play this instrument. You erase its futures.</p>
+        <div class="overlay-actions">
+          <button id="startButton" type="button">Start collapse</button>
+          <button id="dismissButton" type="button">Observe silently</button>
+        </div>
+        <p class="hint">Move to forbid. Drag to scar. Click to erase. Press H to return to this theory.</p>
+      </div>
+    </section>
+
+    <script src="app.js?v=202606120201" defer></script>
+  </body>
+</html>
