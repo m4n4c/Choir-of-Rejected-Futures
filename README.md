@@ -23,7 +23,7 @@ This revision keeps the MVP small and makes the inversion more immediate:
 - The first law is **Self-Censoring Field**, so the system begins by losing access to its own recent voice.
 - Start now opens a short score-synchronized guidance sequence: possible field, actual collapse, rejected ghosts, forbidden erasure.
 - `F(t)` removes visible candidates and leaves black scars, not just dark decoration.
-- Dragging removes possible particles from the field like an eraser, then leaves only a dark absence record. Clicking records an interdiction ledger of nearby futures that can no longer occur.
+- Dragging and clicking record interdictions: nearby futures become unavailable and remain in the score ledger.
 - Silent collapses and hard vetoes create brief loss gestures in the audio graph instead of new playable notes.
 
 ## v0.3 Visual Dramaturgy Edition
@@ -34,12 +34,19 @@ This revision keeps the audio structure intact and strengthens the visual score:
 - `A(t)` is drawn as a pale incision and a residual score wound, not a decorative burst.
 - `R(t)` is more relational: near-miss ghosts leave faint arcs and threads around the actual event.
 - `F(t)` behaves more like active absence: cursor movement bends and darkens the field, drag erases a corridor of possible futures, and click opens a silent hard-veto void.
+- Drag now reads closer to an eraser than a drawing tool: particles and grid lines disappear under the gesture, then possible sound slowly returns.
 - The bottom score strip now records drag and click interdictions as F-lane notation, while exported scores include `visualDramaturgy.fieldScars`.
 - The first 30 seconds use brief A/R/F labels and visual emphasis, then recede.
 
 ## How to Experience
 
-Open `index.html` in a modern desktop browser, or run a local static server:
+Open the published version:
+
+```text
+https://m4n4c.github.io/Choir-of-Rejected-Futures/
+```
+
+Or open `index.html` in a modern desktop browser, or run a local static server:
 
 ```sh
 python3 -m http.server 4173
