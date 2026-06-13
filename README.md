@@ -16,6 +16,16 @@
 
 The user does not play notes. The user forbids futures.
 
+## v0.2 Refinement
+
+This revision keeps the MVP small and makes the inversion more immediate:
+
+- The first law is **Self-Censoring Field**, so the system begins by losing access to its own recent voice.
+- Start now opens a short score-synchronized guidance sequence: possible field, actual collapse, rejected ghosts, forbidden erasure.
+- `F(t)` removes visible candidates and leaves black scars, not just dark decoration.
+- Dragging writes an erasure scar. Clicking records an interdiction ledger of nearby futures that can no longer occur.
+- Silent collapses and hard vetoes create brief loss gestures in the audio graph instead of new playable notes.
+
 ## How to Experience
 
 Open `index.html` in a modern desktop browser, or run a local static server:
@@ -35,8 +45,8 @@ Press **Start collapse**. Audio starts only after a browser user gesture.
 ## Controls
 
 - Move the pointer to create a temporary forbidden zone.
-- Drag to carve a stronger erasure path.
-- Click to hard-delete nearby futures. It does not play a note.
+- Drag to carve a stronger erasure path through possible futures.
+- Click to hard-delete nearby futures and record what was lost. It does not play a note.
 - `Space` pauses or resumes collapse.
 - `R` resets the field with a new seed.
 - `S` exports the counterfactual score JSON.

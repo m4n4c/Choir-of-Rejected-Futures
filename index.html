@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Choir of Rejected Futures / 棄却された未来の合唱</title>
-    <link rel="stylesheet" href="styles.css?v=202606120201">
+    <link rel="stylesheet" href="styles.css?v=202606130430">
   </head>
   <body>
     <canvas id="scoreCanvas" aria-label="Counterfactual score field"></canvas>
@@ -29,14 +29,14 @@
               <option value="probable">1 Probable Collapse</option>
               <option value="gravity">2 Rejected Gravity</option>
               <option value="improbable">3 Improbable Continuity</option>
-              <option value="self">4 Self-Censoring Field</option>
+              <option value="self" selected>4 Self-Censoring Field</option>
               <option value="silence">5 Near-Silence Collapse</option>
             </select>
           </label>
         </div>
 
-        <label>Volume <input id="volumeControl" type="range" min="0" max="0.8" step="0.01" value="0.52"></label>
-        <label>Ghosts <input id="ghostControl" type="range" min="0" max="1" step="0.01" value="0.58"></label>
+        <label>Volume <input id="volumeControl" type="range" min="0" max="1.05" step="0.01" value="0.72"></label>
+        <label>Ghosts <input id="ghostControl" type="range" min="0" max="1" step="0.01" value="0.68"></label>
         <label>Entropy <input id="entropyControl" type="range" min="0" max="1" step="0.01" value="0.46"></label>
         <label>Collapse speed <input id="speedControl" type="range" min="0.65" max="1.75" step="0.01" value="1"></label>
         <label>Forbidden radius <input id="radiusControl" type="range" min="38" max="190" step="1" value="92"></label>
@@ -54,6 +54,8 @@
         <span id="silenceReadout">0 silent</span>
         <span id="forbiddenReadout">F(t) 0.00</span>
       </aside>
+
+      <p id="guidanceText" class="guidance-text" aria-live="polite"></p>
     </main>
 
     <section id="theoryOverlay" class="overlay is-visible" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
@@ -72,6 +74,6 @@
       </div>
     </section>
 
-    <script src="app.js?v=202606120201" defer></script>
+    <script src="app.js?v=202606130430" defer></script>
   </body>
 </html>

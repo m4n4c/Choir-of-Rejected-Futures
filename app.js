@@ -6,6 +6,9 @@
   const MIN_FREQ = 35;
   const MAX_FREQ = 6000;
   const SCORE_WINDOW_SECONDS = 92;
+  const DEFAULT_VOLUME = 0.72;
+  const MAX_VOLUME = 1.05;
+  const DEFAULT_GHOST_VOLUME = 0.68;
 
   const canvas = document.getElementById("scoreCanvas");
   if (!canvas) {
@@ -35,6 +38,7 @@
     export: document.getElementById("exportButton"),
     pause: document.getElementById("pauseButton"),
     theory: document.getElementById("theoryButton"),
+    guidance: document.getElementById("guidanceText"),
     collapseReadout: document.getElementById("collapseReadout"),
     silenceReadout: document.getElementById("silenceReadout"),
     forbiddenReadout: document.getElementById("forbiddenReadout")
@@ -66,6 +70,9 @@
     actualTraces: [],
     rejectedAfterimages: [],
     forbiddenZones: [],
+    erasureBursts: [],
+    erasureTrails: [],
+    interdictions: [],
     memoryScars: [],
     scoreEvents: [],
     policyChanges: [],
@@ -85,7 +92,22 @@
       x: 0,
       y: 0,
       lastMove: 0,
-      lastScar: 0
+      lastScar: 0,
+      pressStartX: 0,
+      pressStartY: 0,
+      pressStartTime: 0,
+      hasDragged: false,
+      activeTrail: null,
+      suppressClickUntil: 0
+    },
+    recentInterdictionPressure: 0,
+    guidance: {
+      startedAt: 0,
+      lastText: "",
+      moveCount: 0,
+      dragCount: 0,
+      clickCount: 0,
+      firstInteractionAt: 0
     },
     settings: readSettings()
   };
@@ -98,10 +120,14 @@
       this.masterGain = null;
       this.actualBus = null;
       this.ghostBus = null;
+      this.lossBus = null;
       this.delaySend = null;
       this.delay = null;
       this.delayFeedback = null;
       this.delayWet = null;
+      this.actualNotch = null;
+      this.ghostNotch = null;
+      this.lossFilter = null;
       this.compressor = null;
       this.limiter = null;
       this.noiseBuffer = null;
@@ -132,13 +158,16 @@
     buildGraph() {
       const audioCtx = this.ctx;
       this.masterGain = audioCtx.createGain();
-      this.masterGain.gain.value = 0.52;
+      this.masterGain.gain.value = DEFAULT_VOLUME;
 
       this.actualBus = audioCtx.createGain();
       this.actualBus.gain.value = 1;
 
       this.ghostBus = audioCtx.createGain();
-      this.ghostBus.gain.value = 0.58;
+      this.ghostBus.gain.value = DEFAULT_GHOST_VOLUME;
+
+      this.lossBus = audioCtx.createGain();
+      this.lossBus.gain.value = 0.78;
 
       this.delaySend = audioCtx.createGain();
       this.delaySend.gain.value = 0.18;
@@ -165,9 +194,20 @@
       this.compressor.release.value = 0.18;
 
       this.limiter = audioCtx.createGain();
-      this.limiter.gain.value = 0.84;
+      this.limiter.gain.value = 0.96;
 
-      this.actualBus.connect(this.masterGain);
+      this.actualNotch = audioCtx.createBiquadFilter();
+      this.actualNotch.type = "notch";
+      this.actualNotch.frequency.value = 90;
+      this.actualNotch.Q.value = 0.7;
+
+      this.ghostNotch = audioCtx.createBiquadFilter();
+      this.ghostNotch.type = "notch";
+      this.ghostNotch.frequency.value = 120;
+      this.ghostNotch.Q.value = 1.1;
+
+      this.actualBus.connect(this.actualNotch);
+      this.actualNotch.connect(this.masterGain);
       this.actualBus.connect(this.delaySend);
       this.delaySend.connect(this.delay);
       this.delay.connect(smearFilter);
@@ -181,7 +221,15 @@
       ghostFilter.frequency.value = 120;
       ghostFilter.Q.value = 0.4;
       this.ghostBus.connect(ghostFilter);
-      ghostFilter.connect(this.masterGain);
+      ghostFilter.connect(this.ghostNotch);
+      this.ghostNotch.connect(this.masterGain);
+
+      this.lossFilter = audioCtx.createBiquadFilter();
+      this.lossFilter.type = "bandpass";
+      this.lossFilter.frequency.value = 720;
+      this.lossFilter.Q.value = 0.7;
+      this.lossBus.connect(this.lossFilter);
+      this.lossFilter.connect(this.masterGain);
 
       this.masterGain.connect(this.compressor);
       this.compressor.connect(this.limiter);
@@ -224,7 +272,7 @@
 
     setMaster(value, muted) {
       if (!this.masterGain || !this.ctx) return;
-      const target = muted ? 0 : clamp(value, 0, 0.8);
+      const target = muted ? 0 : clamp(value, 0, MAX_VOLUME);
       this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.035);
     }
 
@@ -253,10 +301,95 @@
         this.playFragileFm(actual, now, pressure);
       }
 
-      const maxGhosts = Math.min(rejected.length, 26);
+      const maxGhosts = Math.min(rejected.length, collapseState.policy === "gravity" ? 10 : 8);
       for (let i = 0; i < maxGhosts; i += 1) {
         this.playGhost(rejected[i], now + 0.01 + i * 0.006, pressure);
       }
+    }
+
+    playSilentCollapse(anchor, rejected, collapseState) {
+      if (!this.started || !this.ctx) return;
+
+      const audioCtx = this.ctx;
+      const now = audioCtx.currentTime + 0.014;
+      const pressure = clamp(collapseState.forbiddenDensity, 0, 1);
+      const silencePolicy = collapseState.policy === "silence";
+      this.duckBuses(silencePolicy ? 0.78 : 0.58, now, silencePolicy ? 0.34 : 0.2, silencePolicy ? 0.78 : 0.48);
+      this.playLossGesture(anchor, now, pressure, silencePolicy ? "near-silence" : "silent-collapse");
+
+      const maxGhosts = Math.min(rejected.length, silencePolicy ? 6 : 4);
+      for (let i = 0; i < maxGhosts; i += 1) {
+        this.playGhost(rejected[i], now + 0.026 + i * 0.018, Math.min(0.95, pressure + 0.22));
+      }
+    }
+
+    playErasureGesture(x, y, radius, frozen) {
+      if (!this.started || !this.ctx) return;
+      const now = this.ctx.currentTime + 0.01;
+      const pressure = clamp((frozen || 0) / Math.max(24, state.candidates.length * 0.18), 0.08, 1);
+      this.duckBuses(0.44 + pressure * 0.24, now, 0.12 + pressure * 0.18, 0.44);
+      const anchor = {
+        frequency: normToFreq(clamp(x / Math.max(1, state.width), 0, 1)),
+        roughness: pressure,
+        timbre: clamp(y / Math.max(1, state.mainHeight), 0, 1),
+        pan: clamp((x / Math.max(1, state.width)) * 2 - 1, -1, 1)
+      };
+      this.playLossGesture(anchor, now, pressure, radius > state.settings.forbiddenRadius * 1.3 ? "hard-veto" : "erasure");
+    }
+
+    playLossGesture(anchor, now, pressure, kind) {
+      if (!this.ctx || !this.lossBus || !this.lossFilter || !this.noiseBuffer) return;
+      const audioCtx = this.ctx;
+      const src = audioCtx.createBufferSource();
+      const amp = audioCtx.createGain();
+      const panner = this.makePanner(anchor?.pan || 0);
+      const base = anchor?.frequency ? clamp(anchor.frequency, 65, 4200) : lerp(180, 900, state.rng());
+      const sweep = kind === "hard-veto" ? 0.32 : 0.62;
+
+      src.buffer = this.noiseBuffer;
+      src.playbackRate.value = kind === "near-silence" ? 0.42 : 0.72 + pressure * 0.46;
+      this.lossFilter.frequency.cancelScheduledValues(now);
+      this.lossFilter.frequency.setValueAtTime(clamp(base * (1.6 + pressure), 90, 5200), now);
+      this.lossFilter.frequency.exponentialRampToValueAtTime(clamp(base * sweep, 55, 2600), now + 0.22 + pressure * 0.18);
+      this.lossFilter.Q.setTargetAtTime(kind === "hard-veto" ? 3.2 : 1.4 + pressure * 1.8, now, 0.018);
+
+      const peak = kind === "hard-veto" ? 0.062 + pressure * 0.07 : 0.036 + pressure * 0.052;
+      const stop = this.envelope(amp.gain, now, 0.004, peak, 0.04 + pressure * 0.08, 0.08, kind === "near-silence" ? 0.72 : 0.34);
+      src.connect(amp);
+      amp.connect(panner);
+      panner.connect(this.lossBus);
+      src.start(now);
+      src.stop(stop);
+      this.disconnectLater([src, amp, panner], stop);
+    }
+
+    duckBuses(amount, now, hold, release) {
+      if (!this.ctx || !this.actualBus || !this.ghostBus) return;
+      const actualTarget = clamp(1 - amount, 0.05, 1);
+      const ghostTarget = clamp(state.settings.ghostVolume * (1 - amount * 0.82), 0.015, 1);
+      const delayTarget = clamp(0.18 * (1 - amount * 1.15), 0.004, 0.18);
+
+      this.actualBus.gain.cancelScheduledValues(now);
+      this.ghostBus.gain.cancelScheduledValues(now);
+      this.delayWet?.gain.cancelScheduledValues(now);
+      this.actualBus.gain.setTargetAtTime(actualTarget, now, 0.016);
+      this.ghostBus.gain.setTargetAtTime(ghostTarget, now, 0.018);
+      this.delayWet?.gain.setTargetAtTime(delayTarget, now, 0.018);
+      this.actualBus.gain.setTargetAtTime(1, now + hold, release);
+      this.ghostBus.gain.setTargetAtTime(state.settings.ghostVolume, now + hold, release);
+      this.delayWet?.gain.setTargetAtTime(0.16, now + hold, release * 1.2);
+    }
+
+    applySelfCensorship(candidate, strength = 1) {
+      if (!this.ctx || !candidate || !this.actualNotch || !this.ghostNotch) return;
+      const now = this.ctx.currentTime;
+      const frequency = clamp(candidate.frequency, 60, 6200);
+      this.actualNotch.frequency.setTargetAtTime(frequency, now, 0.035);
+      this.actualNotch.Q.setTargetAtTime(0.9 + strength * 2.1, now, 0.04);
+      this.ghostNotch.frequency.setTargetAtTime(frequency, now, 0.03);
+      this.ghostNotch.Q.setTargetAtTime(1.8 + strength * 5.2, now, 0.04);
+      this.ghostBus.gain.setTargetAtTime(state.settings.ghostVolume * clamp(0.86 - strength * 0.18, 0.45, 1), now, 0.02);
+      this.ghostBus.gain.setTargetAtTime(state.settings.ghostVolume, now + 0.32, 0.42);
     }
 
     makePanner(pan) {
@@ -297,7 +430,7 @@
       mod.connect(modGain);
       modGain.connect(carrier.detune);
 
-      const peak = (0.055 + c.amplitude * 0.08) * (1 - pressure * 0.48);
+      const peak = (0.073 + c.amplitude * 0.105) * (1 - pressure * 0.48);
       const stop = this.envelope(amp.gain, now, 0.018 + c.roughness * 0.05, peak, 0.16 + c.duration * 0.18, 0.24, 0.42 + c.duration * 0.42);
 
       carrier.connect(amp);
@@ -325,7 +458,7 @@
       filter.frequency.setValueAtTime(clamp(c.frequency * (1.2 + c.roughness * 0.75), 80, 7600), now);
       filter.Q.value = 2 + c.brightness * 8;
 
-      const peak = (0.048 + c.amplitude * 0.07) * (1 - pressure * 0.42);
+      const peak = (0.064 + c.amplitude * 0.092) * (1 - pressure * 0.42);
       const stop = this.envelope(amp.gain, now, 0.012, peak, 0.24 + c.duration * 0.22, 0.18, 0.55 + c.duration * 0.38);
 
       osc.connect(filter);
@@ -351,7 +484,7 @@
       filter.frequency.setValueAtTime(clamp(c.frequency, 45, 6500), now);
       filter.Q.value = 3 + c.roughness * 14;
 
-      const peak = (0.04 + c.amplitude * 0.08) * (1 - pressure * 0.5);
+      const peak = (0.054 + c.amplitude * 0.105) * (1 - pressure * 0.5);
       const stop = this.envelope(amp.gain, now, 0.006 + c.roughness * 0.035, peak, 0.12 + c.duration * 0.12, 0.08, 0.3 + c.duration * 0.36);
 
       src.connect(filter);
@@ -387,7 +520,7 @@
         nodes.push(osc, localGain);
       });
 
-      const peak = (0.045 + c.amplitude * 0.072) * (1 - pressure * 0.5);
+      const peak = (0.06 + c.amplitude * 0.095) * (1 - pressure * 0.5);
       const stop = this.envelope(amp.gain, now, 0.04, peak, 0.34 + c.duration * 0.22, 0.2, 0.72 + c.duration * 0.28);
       filter.connect(amp);
       amp.connect(panner);
@@ -408,7 +541,7 @@
       const useNoise = c.waveform === "dust" || c.roughness > 0.76;
       const detune = Math.pow(2, ((ghost.detuneCents || 0) / 1200));
       const duration = 0.08 + ghost.weight * 0.48;
-      const peak = (0.0025 + ghost.weight * 0.009) * state.settings.ghostVolume * (1 - pressure * 0.55);
+      const peak = (0.004 + ghost.weight * 0.014) * state.settings.ghostVolume * (1 - pressure * 0.55);
 
       filter.type = useNoise ? "bandpass" : "highpass";
       filter.frequency.value = useNoise ? clamp(c.frequency * detune, 70, 7000) : clamp(c.frequency * 0.34, 50, 1800);
@@ -469,6 +602,14 @@
       const filter = offline.createBiquadFilter();
       const gain = offline.createGain();
       const compressor = offline.createDynamicsCompressor();
+      const lossBuffer = offline.createBuffer(1, Math.floor(sampleRate * 0.18), sampleRate);
+      const lossData = lossBuffer.getChannelData(0);
+      for (let i = 0; i < lossData.length; i += 1) {
+        lossData[i] = (Math.random() * 2 - 1) * (1 - i / lossData.length);
+      }
+      const lossSrc = offline.createBufferSource();
+      const lossFilter = offline.createBiquadFilter();
+      const lossGain = offline.createGain();
 
       osc.type = "triangle";
       osc.frequency.setValueAtTime(220, 0);
@@ -477,17 +618,31 @@
       filter.frequency.value = 620;
       filter.Q.value = 3.5;
       gain.gain.setValueAtTime(0.0001, 0);
-      gain.gain.linearRampToValueAtTime(0.08, 0.025);
+      gain.gain.linearRampToValueAtTime(0.12, 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, 0.36);
       compressor.threshold.value = -18;
       compressor.ratio.value = 8;
 
+      lossSrc.buffer = lossBuffer;
+      lossFilter.type = "bandpass";
+      lossFilter.frequency.setValueAtTime(1300, 0.14);
+      lossFilter.frequency.exponentialRampToValueAtTime(220, 0.34);
+      lossFilter.Q.value = 1.6;
+      lossGain.gain.setValueAtTime(0.0001, 0.12);
+      lossGain.gain.linearRampToValueAtTime(0.036, 0.15);
+      lossGain.gain.exponentialRampToValueAtTime(0.0001, 0.38);
+
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(compressor);
+      lossSrc.connect(lossFilter);
+      lossFilter.connect(lossGain);
+      lossGain.connect(compressor);
       compressor.connect(offline.destination);
       osc.start(0);
       osc.stop(0.38);
+      lossSrc.start(0.12);
+      lossSrc.stop(0.39);
 
       try {
         const rendered = await offline.startRendering();
@@ -509,8 +664,8 @@
 
   function readSettings() {
     return {
-      volume: Number(els.volume?.value || 0.52),
-      ghostVolume: Number(els.ghosts?.value || 0.58),
+      volume: Number(els.volume?.value || DEFAULT_VOLUME),
+      ghostVolume: Number(els.ghosts?.value || DEFAULT_GHOST_VOLUME),
       entropy: Number(els.entropy?.value || 0.46),
       speed: Number(els.speed?.value || 1),
       forbiddenRadius: Number(els.radius?.value || 92),
@@ -545,6 +700,15 @@
 
   function distance(ax, ay, bx, by) {
     return Math.hypot(ax - bx, ay - by);
+  }
+
+  function distanceToSegment(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSq = dx * dx + dy * dy;
+    if (lengthSq === 0) return distance(px, py, ax, ay);
+    const t = clamp(((px - ax) * dx + (py - ay) * dy) / lengthSq, 0, 1);
+    return distance(px, py, ax + dx * t, ay + dy * t);
   }
 
   function freqToNorm(freq) {
@@ -602,7 +766,9 @@
       phase: r() * TAU,
       phase2: r() * TAU,
       drift: lerp(-0.018, 0.018, r()),
-      verticalDrift: lerp(-0.014, 0.014, r())
+      verticalDrift: lerp(-0.014, 0.014, r()),
+      erasedUntil: 0,
+      erasedBy: null
     };
   }
 
@@ -617,6 +783,9 @@
     state.actualTraces = [];
     state.rejectedAfterimages = [];
     state.forbiddenZones = [];
+    state.erasureBursts = [];
+    state.erasureTrails = [];
+    state.interdictions = [];
     state.memoryScars = [];
     state.scoreEvents = [];
     state.policyChanges = [];
@@ -626,6 +795,15 @@
     state.lastActual = null;
     state.lastRejectedCount = 0;
     state.lastForbiddenDensity = 0;
+    state.recentInterdictionPressure = 0;
+    state.guidance = {
+      startedAt: 0,
+      lastText: "",
+      moveCount: 0,
+      dragCount: 0,
+      clickCount: 0,
+      firstInteractionAt: 0
+    };
     state.startTime = performance.now();
     state.nextCollapseAt = performance.now() + 650;
     logPolicyChange(state.settings.policy, "initial law");
@@ -724,12 +902,16 @@
     state.forbiddenZones = state.forbiddenZones.filter((zone) => zone.expiresAt > time);
     state.rejectedAfterimages = state.rejectedAfterimages.filter((g) => g.expiresAt > time);
     state.actualTraces = state.actualTraces.filter((trace) => trace.expiresAt > time);
+    state.erasureBursts = state.erasureBursts.filter((burst) => burst.expiresAt > time);
+    state.erasureTrails = state.erasureTrails.filter((trail) => trail.expiresAt > time);
     state.memoryScars = state.memoryScars.filter((scar) => scar.expiresAt > time);
+    state.recentInterdictionPressure = Math.max(0, state.recentInterdictionPressure - 0.004);
   }
 
   function pressureForCandidate(c, time) {
     const pos = candidatePosition(c, time);
     let pressure = c.forbiddenUntil > time ? 0.95 : 0;
+    if (c.erasedUntil > time) pressure = Math.max(pressure, 0.98);
 
     if (state.pointer.active && time - state.pointer.lastMove < 2400) {
       const d = distance(pos.x, pos.y, state.pointer.x, state.pointer.y);
@@ -749,6 +931,19 @@
         const local = 1 - smoothstep(zone.radius * 0.18, zone.radius, d);
         pressure += zone.strength * decay * local;
       }
+    }
+
+    for (const trail of state.erasureTrails) {
+      if (!trail.points || trail.points.length < 2) continue;
+      const life = clamp((trail.expiresAt - time) / trail.life, 0, 1);
+      let nearest = Infinity;
+      for (let i = 1; i < trail.points.length; i += 1) {
+        const a = trail.points[i - 1];
+        const b = trail.points[i];
+        nearest = Math.min(nearest, distanceToSegment(pos.x, pos.y, a.x, a.y, b.x, b.y));
+      }
+      const local = 1 - smoothstep(trail.width * 0.22, trail.width, nearest);
+      pressure += trail.strength * Math.pow(life, 0.72) * local;
     }
 
     return clamp(pressure, 0, 1);
@@ -883,7 +1078,7 @@
         pressure,
         delay: state.rng() * 0.22,
         side: lerp(-0.35, 0.35, state.rng()),
-        detuneCents: lerp(-80, 80, state.rng())
+        detuneCents: ghostDetuneCents(relation)
       });
     }
     delete anchor.__pos;
@@ -895,6 +1090,14 @@
       ...entry,
       weight: clamp(entry.weight * (1 - index / (count * 1.9)), 0.04, 1)
     }));
+  }
+
+  function ghostDetuneCents(relation) {
+    const nearMisses = relation > 0.72
+      ? [-26, -17, -9, 11, 19, 31]
+      : [-94, 86, -43, 57, 486, -492, 694, -706];
+    const base = nearMisses[Math.floor(state.rng() * nearMisses.length)];
+    return base + lerp(-4, 4, state.rng());
   }
 
   function selfCensorshipPressure() {
@@ -911,7 +1114,7 @@
     const cadenceLoss = cadencePhase >= 27 ? 0.16 + (cadencePhase - 27) * 0.045 : 0;
     const silenceBias = policy === "silence" ? 0.28 : 0;
     const silenceChance = clamp(
-      density * 0.45 + selfCensorshipPressure() * 0.25 + cadenceLoss + silenceBias + 0.035,
+      density * 0.45 + selfCensorshipPressure() * 0.25 + state.recentInterdictionPressure * 0.18 + cadenceLoss + silenceBias + 0.035,
       0.035,
       0.78
     );
@@ -989,7 +1192,10 @@
         createdAt: time + ghost.delay * 1000,
         expiresAt: time + 2300 + state.rng() * 2900,
         life: 2300 + state.rng() * 2900,
-        silent
+        silent,
+        anchorX: pos.x,
+        anchorY: pos.y,
+        relation: ghost.relation
       });
     }
 
@@ -1006,9 +1212,11 @@
         time: elapsed
       });
       if (state.actualHistory.length > 64) state.actualHistory.shift();
-      audio.playCollapse(anchor, rejected, { silent, forbiddenDensity: density });
+      audio.applySelfCensorship(anchor, selfCensorshipPressure());
+      audio.playCollapse(anchor, rejected, { silent, forbiddenDensity: density, policy });
     } else {
       addSilentVoid(pos, time, density);
+      audio.playSilentCollapse(anchor, rejected, { silent, forbiddenDensity: density, policy });
     }
 
     if (state.scoreEvents.length > 1200) {
@@ -1106,11 +1314,15 @@
     drawScoreGrid(time);
     drawEntropyHaze(time);
     drawForbiddenVoids(time);
+    drawErasureTrails(time);
     drawPossibilityField(time);
+    drawErasureBursts(time);
     drawMemoryScars(time);
     drawRejectedAfterimages(time);
     drawActualTraces(time);
+    drawGuidanceLayer(time);
     drawScoreStrip(time);
+    updateGuidanceText(time);
     updateReadouts();
 
     requestAnimationFrame(draw);
@@ -1200,6 +1412,32 @@
     ctx.restore();
   }
 
+  function drawErasureTrails(time) {
+    ctx.save();
+    for (const trail of state.erasureTrails) {
+      if (!trail.points || trail.points.length < 2) continue;
+      const life = clamp((trail.expiresAt - time) / trail.life, 0, 1);
+      const alpha = Math.pow(life, 0.72);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = `rgba(0, 0, 0, ${0.48 + alpha * 0.36})`;
+      ctx.lineWidth = trail.width * (0.7 + (1 - life) * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(trail.points[0].x, trail.points[0].y);
+      for (let i = 1; i < trail.points.length; i += 1) {
+        ctx.lineTo(trail.points[i].x, trail.points[i].y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(240, 238, 228, ${0.06 * alpha})`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([1, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
   function drawVoidCircle(x, y, radius, alpha) {
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
     gradient.addColorStop(0, `rgba(0, 0, 0, ${clamp(alpha, 0, 0.86)})`);
@@ -1216,6 +1454,10 @@
     for (const c of state.candidates) {
       const pos = candidatePosition(c, time);
       const pressure = pressureForCandidate(c, time);
+      if (pressure > 0.86) {
+        drawCandidateAbsence(pos.x, pos.y, pressure, c.erasedUntil > time);
+        continue;
+      }
       const readiness = c.probability * (1 - pressure);
       const radius = 0.85 + c.amplitude * 2.2 + readiness * 2.4;
       const hue = hueForCandidate(c);
@@ -1246,6 +1488,22 @@
     ctx.restore();
   }
 
+  function drawCandidateAbsence(x, y, pressure, erased) {
+    const radius = erased ? 3.8 + pressure * 3.4 : 2.2 + pressure * 2.6;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.34 + pressure * 0.46})`;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TAU);
+    ctx.fill();
+    if (erased) {
+      ctx.strokeStyle = `rgba(240, 238, 228, ${0.08 + pressure * 0.08})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, radius + 2.5, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
   function hueForCandidate(c) {
     if (c.waveform === "dust") return lerp(8, 34, c.roughness);
     if (c.waveform === "partial") return lerp(86, 142, c.timbre);
@@ -1260,6 +1518,16 @@
       if (age < 0) continue;
       const life = clamp(1 - age / ghost.life, 0, 1);
       const radius = ghost.radius * (1.1 + (1 - life) * 1.1);
+      if (life > 0.72 && ghost.anchorX !== undefined) {
+        ctx.strokeStyle = `hsla(${ghost.hue}, 32%, 74%, ${life * 0.11 * ghost.weight})`;
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(ghost.anchorX, ghost.anchorY);
+        const midX = (ghost.anchorX + ghost.x) / 2 + Math.sin(age * 0.006 + ghost.x) * 12;
+        const midY = (ghost.anchorY + ghost.y) / 2 + Math.cos(age * 0.005 + ghost.y) * 12;
+        ctx.quadraticCurveTo(midX, midY, ghost.x, ghost.y);
+        ctx.stroke();
+      }
       ctx.strokeStyle = `hsla(${ghost.hue}, 44%, ${ghost.silent ? 66 : 72}%, ${life * 0.22 * ghost.weight})`;
       ctx.fillStyle = `hsla(${ghost.hue}, 32%, 52%, ${life * 0.045 * ghost.weight})`;
       ctx.lineWidth = 1;
@@ -1272,6 +1540,28 @@
         ctx.arc(ghost.x, ghost.y, radius * 0.42, Math.PI * 0.16, Math.PI * 1.28);
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  function drawErasureBursts(time) {
+    ctx.save();
+    for (const burst of state.erasureBursts) {
+      const age = time - burst.createdAt;
+      const life = clamp(1 - age / burst.life, 0, 1);
+      const radius = burst.radius * (0.72 + (1 - life) * 0.48);
+      const alpha = Math.pow(life, 0.85);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.42 + alpha * 0.3})`;
+      ctx.beginPath();
+      ctx.arc(burst.x, burst.y, radius, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(240, 238, 228, ${0.04 + alpha * 0.12})`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 9]);
+      ctx.beginPath();
+      ctx.arc(burst.x, burst.y, radius + 7, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.restore();
   }
@@ -1310,6 +1600,54 @@
         ctx.fillStyle = `hsla(${hue}, 70%, 72%, ${0.2 * alpha})`;
         ctx.fill();
       }
+
+      if (!trace.silent && age < 520) {
+        const pulse = 1 - age / 520;
+        ctx.shadowBlur = 26 * pulse;
+        ctx.shadowColor = `rgba(240, 238, 228, ${0.34 * pulse})`;
+        ctx.fillStyle = `rgba(240, 238, 228, ${0.68 * pulse})`;
+        ctx.beginPath();
+        ctx.arc(trace.x, trace.y, 2.2 + pulse * 4.5, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawGuidanceLayer(time) {
+    if (!state.started || !state.guidance.startedAt || nowSeconds() > 31) return;
+    const elapsedMs = time - state.guidance.startedAt;
+    ctx.save();
+    if (elapsedMs < 1550 && state.candidates.length) {
+      const candidates = state.candidates
+        .map((c) => ({ c, readiness: c.probability * (1 - pressureForCandidate(c, time)) }))
+        .sort((a, b) => b.readiness - a.readiness)
+        .slice(0, 8);
+      const breath = 0.5 + Math.sin(time * 0.006) * 0.5;
+      for (const entry of candidates) {
+        const pos = candidatePosition(entry.c, time);
+        ctx.strokeStyle = `rgba(216, 184, 106, ${0.08 + breath * 0.12})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, 9 + breath * 8 + entry.readiness * 11, 0, TAU);
+        ctx.stroke();
+      }
+    }
+
+    if (state.guidance.clickCount === 0 && elapsedMs > 5200 && elapsedMs < 14500) {
+      const x = state.pointer.active ? state.pointer.x : state.width * 0.52;
+      const y = state.pointer.active ? state.pointer.y : state.mainHeight * 0.52;
+      const alpha = state.pointer.active ? 0.16 : 0.08 + Math.sin(time * 0.004) * 0.04;
+      ctx.strokeStyle = `rgba(0, 0, 0, ${0.6})`;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(x, y, state.settings.forbiddenRadius, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(240, 238, 228, ${alpha})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, state.settings.forbiddenRadius + 1, 0, TAU);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -1367,6 +1705,15 @@
       ctx.stroke();
     }
 
+    if (elapsed < 34) {
+      ctx.fillStyle = "rgba(240, 238, 228, 0.36)";
+      ctx.font = "700 10px Inter, ui-sans-serif, system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillText("A actual", 12, top + h * 0.27);
+      ctx.fillText("R rejected", 12, top + h * 0.5);
+      ctx.fillText("F forbidden", 12, top + h * 0.74);
+    }
+
     const events = state.scoreEvents.filter((event) => elapsed - event.time <= SCORE_WINDOW_SECONDS);
     for (const event of events) {
       const age = elapsed - event.time;
@@ -1391,23 +1738,53 @@
       const forbidden = event.forbiddenDensity || 0;
       const rejected = event.rejected?.count || 0;
       ctx.fillStyle = `rgba(0, 0, 0, ${0.28 + forbidden * 0.52})`;
-      ctx.fillRect(x - 5, top + h * 0.18, 10, h * 0.64);
+      ctx.fillRect(x - 5, top + h * 0.6, 10, h * 0.28);
 
       ctx.fillStyle = `rgba(240, 238, 228, ${0.04 + Math.min(0.18, rejected * 0.007)})`;
-      ctx.fillRect(x - Math.min(18, rejected * 0.75), top + h * 0.36, Math.min(36, rejected * 1.5), h * 0.28);
+      ctx.fillRect(x - Math.min(18, rejected * 0.75), top + h * 0.42, Math.min(36, rejected * 1.5), h * 0.18);
 
       if (event.actual?.silent) {
         ctx.strokeStyle = "rgba(240, 238, 228, 0.62)";
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(x, top + h * 0.52, 5.5, 0, TAU);
+        ctx.arc(x, top + h * 0.25, 5.5, 0, TAU);
         ctx.stroke();
       } else {
         ctx.fillStyle = "rgba(216, 184, 106, 0.84)";
-        ctx.fillRect(x - 1.3, top + h * 0.22, 2.6, h * 0.58);
+        ctx.fillRect(x - 1.3, top + h * 0.12, 2.6, h * 0.3);
       }
     }
     ctx.restore();
+  }
+
+  function updateGuidanceText(time) {
+    if (!els.guidance) return;
+    let text = "";
+    if (state.started && state.guidance.startedAt && nowSeconds() < 34) {
+      const elapsed = time - state.guidance.startedAt;
+      if (state.guidance.clickCount > 0 || state.guidance.dragCount > 1) {
+        const latest = state.interdictions[state.interdictions.length - 1];
+        text = latest
+          ? `${latest.lostCount} nearby futures forbidden. Forbidden sound is active absence.`
+          : "Forbidden sound is active absence.";
+      } else if (elapsed < 2100) {
+        text = "Possible sounds drift before choosing.";
+      } else if (state.collapseCount < 1) {
+        text = "The field is waiting to collapse.";
+      } else if (state.collapseCount < 2) {
+        text = "One future becomes actual.";
+      } else if (state.rejectedAfterimages.length > 0 && elapsed < 8200) {
+        text = "The others remain as rejected ghosts.";
+      } else if (elapsed < 17000) {
+        text = "Erase a future. It will not play a note.";
+      }
+    }
+
+    if (text !== state.guidance.lastText) {
+      state.guidance.lastText = text;
+      els.guidance.textContent = text;
+      els.guidance.classList.toggle("is-visible", Boolean(text));
+    }
   }
 
   function updateReadouts() {
@@ -1459,15 +1836,24 @@
   }
 
   function startCollapse() {
+    const firstStart = !state.started;
     requestAudioStart();
     state.started = true;
     state.paused = false;
-    if (!state.scoreEvents.length) {
-      state.startTime = performance.now();
-      state.nextCollapseAt = performance.now() + 500;
+    document.body.classList.add("has-started");
+    if (firstStart || state.collapseCount === 0) {
+      const time = performance.now();
+      state.startTime = time;
+      state.nextCollapseAt = time + 1350;
+      state.scoreEvents = [];
+      state.policyChanges = [];
+      state.guidance.startedAt = time;
       logPolicyChange(state.settings.policy, "initial law");
     }
     setOverlayVisible(false);
+    window.setTimeout(() => {
+      if (state.started) setControlPanelVisible(false);
+    }, 850);
     updateReadouts();
   }
 
@@ -1498,6 +1884,79 @@
     });
   }
 
+  function createInterdictionId(source) {
+    return `${source}-${Math.round(nowSeconds() * 1000)}-${state.interdictions.length + 1}`;
+  }
+
+  function markLostCandidates(predicate, time, interdictionId, durationMs) {
+    const lost = [];
+    for (const c of state.candidates) {
+      const pos = candidatePosition(c, time);
+      const loss = predicate(c, pos);
+      if (!loss) continue;
+      c.forbiddenUntil = Math.max(c.forbiddenUntil, time + durationMs);
+      c.erasedUntil = Math.max(c.erasedUntil || 0, time + Math.min(durationMs, 9000));
+      c.erasedBy = interdictionId;
+      c.memoryWeight = Math.max(c.memoryWeight, 0.72);
+      lost.push({
+        id: c.id,
+        frequency: Number(c.frequency.toFixed(3)),
+        timbre: Number(c.timbre.toFixed(4)),
+        probability: Number(c.probability.toFixed(4)),
+        x: Number((pos.x / state.width).toFixed(4)),
+        y: Number((pos.y / state.mainHeight).toFixed(4))
+      });
+    }
+    return lost;
+  }
+
+  function summarizeLostCandidates(lost) {
+    if (!lost.length) {
+      return {
+        lostCount: 0,
+        lostFrequencyRange: [0, 0],
+        highestLostProbability: 0
+      };
+    }
+    let minFreq = Infinity;
+    let maxFreq = 0;
+    let highest = 0;
+    for (const c of lost) {
+      minFreq = Math.min(minFreq, c.frequency);
+      maxFreq = Math.max(maxFreq, c.frequency);
+      highest = Math.max(highest, c.probability);
+    }
+    return {
+      lostCount: lost.length,
+      lostFrequencyRange: [Number(minFreq.toFixed(2)), Number(maxFreq.toFixed(2))],
+      highestLostProbability: Number(highest.toFixed(4))
+    };
+  }
+
+  function recordInterdiction(source, detail, lost) {
+    const summary = summarizeLostCandidates(lost);
+    const event = {
+      time: Number(nowSeconds().toFixed(3)),
+      type: source === "drag-scar" ? "drag-interdiction" : "interdiction",
+      source,
+      policy: policies[state.settings.policy],
+      policyKey: state.settings.policy,
+      ...detail,
+      ...summary,
+      lostCandidates: lost.slice(0, 80),
+      forbiddenDensity: Number(state.lastForbiddenDensity.toFixed(4))
+    };
+    state.interdictions.push(event);
+    if (state.interdictions.length > 180) state.interdictions.shift();
+    state.scoreEvents.push(event);
+    state.recentInterdictionPressure = clamp(
+      state.recentInterdictionPressure + 0.18 + summary.lostCount / Math.max(80, state.candidates.length * 0.45),
+      0,
+      1
+    );
+    return event;
+  }
+
   function handlePointerMove(event) {
     retryAudioUnlock();
     const rect = canvas.getBoundingClientRect();
@@ -1505,16 +1964,41 @@
     state.pointer.x = event.clientX - rect.left;
     state.pointer.y = event.clientY - rect.top;
     state.pointer.lastMove = performance.now();
+    state.guidance.moveCount += 1;
+    if (!state.guidance.firstInteractionAt && state.started) {
+      state.guidance.firstInteractionAt = performance.now();
+    }
 
     if (state.pointer.dragging) {
       const time = performance.now();
+      const dragDistance = distance(state.pointer.x, state.pointer.y, state.pointer.pressStartX, state.pointer.pressStartY);
+      if (dragDistance > 7 && !state.pointer.hasDragged) {
+        state.pointer.hasDragged = true;
+        const trail = {
+          id: createInterdictionId("drag-scar"),
+          points: [{ x: state.pointer.pressStartX, y: state.pointer.pressStartY }],
+          width: state.settings.forbiddenRadius * 0.62,
+          strength: 0.72,
+          createdAt: time,
+          expiresAt: time + 14000,
+          life: 14000,
+          source: "drag-scar"
+        };
+        state.pointer.activeTrail = trail;
+        state.erasureTrails.push(trail);
+        addScreenZone("screen", state.pointer.pressStartX, state.pointer.pressStartY, state.settings.forbiddenRadius * 0.82, 0.54, 7600, "drag-begin");
+      }
       if (time - state.pointer.lastScar > 42) {
         const radius = state.settings.forbiddenRadius * (1.05 + Math.min(0.8, Math.abs(event.movementX || 0) / 30 + Math.abs(event.movementY || 0) / 30));
-        addScreenZone("screen", state.pointer.x, state.pointer.y, radius, 0.74, 9000, "drag-scar");
+        if (state.pointer.hasDragged) {
+          addScreenZone("screen", state.pointer.x, state.pointer.y, radius, 0.64, 7800, "drag-scar");
+          state.pointer.activeTrail?.points.push({ x: state.pointer.x, y: state.pointer.y });
+          state.guidance.dragCount += 1;
+        }
         state.pointer.lastScar = time;
       }
     } else if (performance.now() - state.pointer.lastScar > 120) {
-      addScreenZone("screen", state.pointer.x, state.pointer.y, state.settings.forbiddenRadius * 0.72, 0.16, 1200, "cursor-wake");
+      addScreenZone("screen", state.pointer.x, state.pointer.y, state.settings.forbiddenRadius * 0.66, 0.13, 1100, "cursor-wake");
       state.pointer.lastScar = performance.now();
     }
   }
@@ -1525,12 +2009,22 @@
     canvas.setPointerCapture?.(event.pointerId);
     handlePointerMove(event);
     state.pointer.dragging = true;
+    state.pointer.hasDragged = false;
+    state.pointer.pressStartX = state.pointer.x;
+    state.pointer.pressStartY = state.pointer.y;
+    state.pointer.pressStartTime = performance.now();
+    state.pointer.activeTrail = null;
     state.pointer.lastScar = 0;
-    addScreenZone("screen", state.pointer.x, state.pointer.y, state.settings.forbiddenRadius * 1.18, 0.82, 10500, "drag-begin");
   }
 
   function handlePointerUp(event) {
+    const time = performance.now();
+    if (state.pointer.dragging && state.pointer.hasDragged && state.pointer.activeTrail) {
+      finalizeDragInterdiction(state.pointer.activeTrail, time);
+      state.pointer.suppressClickUntil = time + 360;
+    }
     state.pointer.dragging = false;
+    state.pointer.activeTrail = null;
     try {
       canvas.releasePointerCapture?.(event.pointerId);
     } catch (_) {
@@ -1538,25 +2032,71 @@
     }
   }
 
+  function finalizeDragInterdiction(trail, time) {
+    if (!trail.points || trail.points.length < 2) return;
+    const duration = Math.max(7600, state.settings.censorSeconds * 680);
+    const lost = markLostCandidates((_, pos) => {
+      let nearest = Infinity;
+      for (let i = 1; i < trail.points.length; i += 1) {
+        const a = trail.points[i - 1];
+        const b = trail.points[i];
+        nearest = Math.min(nearest, distanceToSegment(pos.x, pos.y, a.x, a.y, b.x, b.y));
+      }
+      return nearest <= trail.width * 0.86;
+    }, time, trail.id, duration);
+    const start = trail.points[0];
+    const end = trail.points[trail.points.length - 1];
+    const event = recordInterdiction("drag-scar", {
+      id: trail.id,
+      from: {
+        x: Number((start.x / state.width).toFixed(4)),
+        y: Number((start.y / state.mainHeight).toFixed(4))
+      },
+      to: {
+        x: Number((end.x / state.width).toFixed(4)),
+        y: Number((end.y / state.mainHeight).toFixed(4))
+      },
+      width: Number(trail.width.toFixed(2)),
+      points: trail.points.length
+    }, lost);
+    trail.lostCount = event.lostCount;
+    state.erasureBursts.push({
+      x: end.x,
+      y: end.y,
+      radius: Math.max(trail.width, state.settings.forbiddenRadius * 0.9),
+      createdAt: time,
+      expiresAt: time + 3600,
+      life: 3600,
+      lostCount: event.lostCount,
+      source: "drag-scar"
+    });
+    audio.playErasureGesture(end.x, end.y, trail.width, event.lostCount);
+  }
+
   function handleClick(event) {
     retryAudioUnlock();
     if (overlay.classList.contains("is-visible")) return;
+    const time = performance.now();
+    if (time < state.pointer.suppressClickUntil) return;
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
-    const time = performance.now();
     const radius = state.settings.forbiddenRadius * 1.42;
+    const id = createInterdictionId("hard-veto");
     addScreenZone("screen", x, y, radius, 1, Math.max(6500, state.settings.censorSeconds * 720), "hard-veto");
+    state.erasureBursts.push({
+      x,
+      y,
+      radius,
+      createdAt: time,
+      expiresAt: time + 4200,
+      life: 4200,
+      source: "hard-veto"
+    });
 
-    let frozen = 0;
-    for (const c of state.candidates) {
-      const pos = candidatePosition(c, time);
-      if (distance(pos.x, pos.y, x, y) <= radius) {
-        c.forbiddenUntil = Math.max(c.forbiddenUntil, time + state.settings.censorSeconds * 820);
-        c.memoryWeight = Math.max(c.memoryWeight, 0.68);
-        frozen += 1;
-      }
-    }
+    const lost = markLostCandidates((_, pos) => distance(pos.x, pos.y, x, y) <= radius, time, id, state.settings.censorSeconds * 820);
+    const frozen = lost.length;
+    state.guidance.clickCount += 1;
 
     state.actualTraces.push({
       x,
@@ -1572,17 +2112,14 @@
       forbiddenDensity: state.lastForbiddenDensity
     });
 
-    state.scoreEvents.push({
-      time: Number(nowSeconds().toFixed(3)),
-      type: "interdiction",
-      policy: policies[state.settings.policy],
-      policyKey: state.settings.policy,
+    const eventRecord = recordInterdiction("hard-veto", {
+      id,
       x: Number((x / state.width).toFixed(4)),
       y: Number((y / state.mainHeight).toFixed(4)),
       radius: Number(radius.toFixed(2)),
-      frozenCandidates: frozen,
-      forbiddenDensity: Number(state.lastForbiddenDensity.toFixed(4))
-    });
+      frozenCandidates: frozen
+    }, lost);
+    audio.playErasureGesture(x, y, radius, eventRecord.lostCount);
   }
 
   function handleKeyboard(event) {
@@ -1647,6 +2184,8 @@
       events: state.scoreEvents,
       actualEvents: state.scoreEvents.filter((event) => event.type === "collapse").map((event) => event.actual),
       policyChanges: state.policyChanges,
+      interdictions: state.interdictions,
+      recentInterdictionPressure: Number(state.recentInterdictionPressure.toFixed(4)),
       forbiddenZones: state.forbiddenZones.map((zone) => ({
         kind: zone.kind,
         source: zone.source,
@@ -1766,6 +2305,15 @@
     document.body.dataset.forbiddenZoneCount = String(state.forbiddenZones.length);
     document.body.dataset.rejectedAfterimageCount = String(state.rejectedAfterimages.length);
     document.body.dataset.actualTraceCount = String(state.actualTraces.length);
+    document.body.dataset.erasureBurstCount = String(state.erasureBursts.length);
+    document.body.dataset.erasureTrailCount = String(state.erasureTrails.length);
+    document.body.dataset.interdictionCount = String(state.interdictions.length);
+    document.body.dataset.interdictionPressure = state.recentInterdictionPressure.toFixed(4);
+    const latestInterdiction = state.interdictions[state.interdictions.length - 1];
+    document.body.dataset.lastInterdictionCount = latestInterdiction ? String(latestInterdiction.lostCount || 0) : "0";
+    document.body.dataset.lastErasedFrequencyRange = latestInterdiction
+      ? latestInterdiction.lostFrequencyRange.join("-")
+      : "0-0";
     document.body.dataset.scoreEventCount = String(state.scoreEvents.length);
     document.body.dataset.forbiddenDensity = state.lastForbiddenDensity.toFixed(4);
     document.body.dataset.policy = state.settings.policy;
@@ -1797,6 +2345,15 @@
       },
       get forbiddenZoneCount() {
         return state.forbiddenZones.length;
+      },
+      get interdictionCount() {
+        return state.interdictions.length;
+      },
+      get latestInterdiction() {
+        return state.interdictions[state.interdictions.length - 1] || null;
+      },
+      get erasureTrailCount() {
+        return state.erasureTrails.length;
       },
       get lastActual() {
         return state.lastActual;

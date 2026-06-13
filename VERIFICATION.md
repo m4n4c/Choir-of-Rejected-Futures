@@ -61,3 +61,114 @@ Local serving, browser load, script checks, autonomous progression, pointer inte
 ### Subagent F — Documentation and Framing
 
 `README.md`, `THEORY.md`, and the overlay frame the work as counterfactual music and preserve the inversion: the user erases futures.
+
+## v0.2 Verification — 2026-06-13
+
+Local server:
+
+- Command: `python3 -m http.server 5173 --bind 127.0.0.1`
+- URL: `http://127.0.0.1:5173/`
+- HTTP check: `HTTP/1.0 200 OK`
+- Loaded cache-busted assets: `styles.css?v=202606130345` and `app.js?v=202606130345`
+
+Static checks:
+
+- `node --check app.js` passed.
+- No browser console `error` or `warn` entries were observed during the v0.2 checks.
+
+Initial browser state:
+
+- `policy`: `self`
+- `candidateCount`: `500`
+- `audioState`: `uncreated`
+- `audioSelfTest`: `passed`
+- observed `audioSelfTestPeak`: `0.00804` to `0.00871`
+- `interdictionCount`: `0`
+- `erasureTrailCount`: `0`
+- `erasureBurstCount`: `0`
+
+Start / first-time sequence:
+
+- Start hid the theory overlay.
+- The control panel auto-collapsed, leaving the small `Policy` affordance.
+- `has-started` title recession class was applied.
+- First-time guidance appeared as score text, including `One future becomes actual.` and `The others remain as rejected ghosts.`
+- Guidance was moved above the bottom score strip so it does not overlap the A/R/F lane labels.
+- After Start, observed state included `collapseCount: 2`, `rejectedAfterimageCount: 51`, `forbiddenZoneCount: 2`, and about `60 FPS`.
+
+Normal Chrome verification:
+
+- Browser: Google Chrome through the Codex Chrome Extension.
+- URL: `http://127.0.0.1:5173/?chrome=...`
+- Loaded cache-busted assets: `styles.css?v=202606130345` and `app.js?v=202606130345`
+- Initial Chrome state: `audioState: uncreated`, `audioSelfTest: passed`, `audioSelfTestPeak: 0.00843`, `policy: self`, `candidateCount: 500`.
+- After the Start gesture in Chrome: `audioStarted: true`, `audioState: running`, `started: true`, `panelCollapsed: true`, `guidanceText: One future becomes actual.`, `collapseCount: 1`, `rejectedAfterimageCount: 25`, and about `60 FPS`.
+- No Chrome console `error` or `warn` entries were observed during the normal-browser checks.
+
+Interaction checks:
+
+- Pointer movement increased forbidden pressure without triggering notes.
+- Dragging produced one `drag-interdiction`, one `erasureTrail`, and a black scar through the field.
+- The observed drag interdiction recorded `lostCount: 24`.
+- Clicking produced one `hard-veto` interdiction and one erasure burst.
+- The observed click interdiction recorded `lostCount: 46`, `highestLostProbability: 0.9592`, and `lostFrequencyRange: [143.58, 427.51]`.
+- The score snapshot included `interdictions`, `lostCandidates`, `recentInterdictionPressure`, forbidden zones, collapse events, silent events, and policy changes.
+- The guidance text updated to `46 nearby futures forbidden. Forbidden sound is active absence.`
+
+Chrome interaction checks:
+
+- Drag/click/Near-Silence were also verified in Chrome while `audioState` stayed `running`.
+- Chrome drag produced a `drag-interdiction` event.
+- Chrome click produced a `hard-veto` interdiction with `lostCount: 14`, `highestLostProbability: 0.8881`, and `lostFrequencyRange: [101.63, 213.9]`.
+- Chrome score snapshot included `interdictions`, `lostCandidates`, collapse events, silent events, and policy changes.
+- Chrome guidance text updated to `14 nearby futures forbidden. Forbidden sound is active absence.`
+
+Policy and keyboard checks:
+
+- Pressing `5` switched to `Near-Silence Collapse`.
+- Near-Silence produced repeated silent collapses; observed state reached `silentCollapseCount: 17` with recent `policyKey: silence` collapse events.
+- `Space` paused and resumed collapse; observed `paused: true`, then `paused: false`.
+
+Known verification limit:
+
+- In the Codex in-app Browser, `AudioContext.state` remained `suspended` after automated clicks, which matches the earlier automation limitation.
+- In normal Chrome, the same Start gesture moved `AudioContext.state` to `running`.
+- The v0.2 offline audio self-test includes the added loss-gesture path and passed with a bounded nonzero peak.
+- Automated verification can prove Web Audio graph construction, browser audio state, scheduling, score state, and visual behavior. It cannot make a human aesthetic judgment about speaker playback quality, so the "almost music" quality should still be judged by listening during review.
+
+## Volume Calibration — 2026-06-13
+
+Change intent:
+
+- Raised the default listening level so viewers do not need to turn the computer speaker volume unusually high.
+- Kept the piece quiet and sparse in character; this is a baseline gain calibration, not a conversion into a normal synth or louder musical interface.
+
+Code-level changes checked:
+
+- `Volume` control default: `0.52` -> `0.72`.
+- `Volume` control maximum: `0.8` -> `1.05`.
+- `Ghosts` control default: `0.58` -> `0.68`.
+- Master gain fallback now uses the shared default volume constant.
+- Final output trim was raised from `0.84` to `0.96`.
+- Actual collapse tones, rejected ghost tones, and loss/interdiction gestures were each raised moderately while preserving their relative hierarchy.
+- Offline audio self-test tone/loss levels were raised to match the new baseline.
+
+Static checks:
+
+- `node --check app.js` passed.
+- `git diff --check` passed.
+
+In-app Browser verification:
+
+- URL: `http://127.0.0.1:5173/?volume-check=202606130430`
+- Loaded cache-busted assets: `styles.css?v=202606130430` and `app.js?v=202606130430`.
+- Initial control values: `volumeValue: 0.72`, `volumeMax: 1.05`, `ghostValue: 0.68`.
+- `audioSelfTest`: `passed`.
+- Observed `audioSelfTestPeak`: `0.01253`.
+- After `Start collapse`: `started: true`, `audioStarted: true`, `collapseCount: 1`, `rejectedAfterimageCount: 28`.
+- Console `error`/`warn` count: `0`.
+
+Known verification limit for this calibration:
+
+- The Codex in-app Browser still reported `AudioContext.state: suspended` after automated Start, matching the earlier in-app audio backend limitation.
+- A normal Chrome re-check was attempted, but the Chrome extension environment had no available tabs and blocked new tab creation, so `audioState: running` could not be re-confirmed for this specific volume-calibration patch.

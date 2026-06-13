@@ -73,6 +73,13 @@ input:focus-visible {
   left: 24px;
   max-width: min(420px, calc(100vw - 48px));
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.72);
+  transition: opacity 900ms ease, transform 900ms ease;
+}
+
+body.has-started .title-block {
+  opacity: 0.24;
+  transform: scale(0.54);
+  transform-origin: top left;
 }
 
 .kicker {
@@ -260,6 +267,37 @@ input[type="range"] {
   font-size: 0.72rem;
 }
 
+.guidance-text {
+  position: fixed;
+  left: 24px;
+  bottom: 154px;
+  z-index: 3;
+  width: min(430px, calc(100vw - 48px));
+  margin: 0;
+  pointer-events: none;
+  color: rgba(240, 238, 228, 0.78);
+  font-size: clamp(0.82rem, 1.8vw, 1rem);
+  line-height: 1.45;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.78);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 420ms ease, transform 420ms ease;
+}
+
+.guidance-text.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.guidance-text::before {
+  content: "";
+  display: block;
+  width: 44px;
+  height: 1px;
+  margin-bottom: 9px;
+  background: linear-gradient(90deg, rgba(216, 184, 106, 0.8), rgba(216, 184, 106, 0));
+}
+
 .overlay {
   position: fixed;
   inset: 0;
@@ -370,6 +408,13 @@ body.is-muted .icon-button {
     bottom: 10px;
     left: 10px;
     justify-content: center;
+  }
+
+  .guidance-text {
+    left: 14px;
+    right: 14px;
+    bottom: 154px;
+    width: auto;
   }
 
   .overlay {

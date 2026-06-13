@@ -51,3 +51,31 @@ Local static serving, JS syntax, DOM state, collapse continuation, forbidden-zon
 ### F — Documentation and Framing
 
 README and THEORY define A/R/F, interaction, export, constraints, and future microphone extension without reframing the work as an audio visualizer or synth toy.
+
+## v0.2 Refinement Subagent Reviews
+
+Six focused reviews were run again before and during the v0.2 pass. The synthesis below records the decisions applied to the implementation.
+
+### A — Concept Integrity
+
+The central risk was feature creep: adding more sound controls, synth behavior, or game-like feedback would weaken the work. The revision keeps `A(t)` scheduled by the system, makes `R(t)` relational to each actual scar, and moves `F(t)` to the foreground as the user's real agency.
+
+### B — Audio Experience
+
+Rejected tones needed to become "almost music" without turning into ambience. Audible ghosts were reduced to a smaller near-miss set, silent collapses gained a short non-pitched loss gesture, and hard vetoes duck the field instead of playing notes.
+
+### C — Visual Legibility
+
+Forbidden zones were too easy to read as dark decoration. v0.2 makes high-pressure candidates disappear as absences, draws drag scars as black cuts, strengthens the first moments of actual scars, and adds brief A/R/F lane labels inside the score strip.
+
+### D — Interaction Semantics
+
+Pointer movement, dragging, and clicking now separate their meanings. Movement creates a weak forbidden lens, dragging becomes a line scar, and clicking creates a hard-veto interdiction ledger with lost candidate summaries. The click still does not trigger a pitch.
+
+### E — First-Time Viewer Experience
+
+The first-time guide was implemented as a short score-synchronized whisper rather than a tutorial panel. It demonstrates possible field, actual collapse, rejected ghosts, and forbidden erasure, then fades away so the canvas remains the work.
+
+### F — Verification
+
+Verification focused on legibility rather than feature count: cache-busted local load, no console errors, Start overlay and panel behavior, 500-candidate runtime, score snapshot parsing, drag/click interdiction logging, Near-Silence policy behavior, pause/resume, and the known in-app browser audio limitation.

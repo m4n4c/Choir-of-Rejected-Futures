@@ -30,6 +30,8 @@ Mouse movement, dragging, clicking, and self-censorship create forbidden regions
 
 The user does not play sounds. The user forbids futures.
 
+In v0.2, interdiction is also score material. A drag is a scar through the possibility field. A click is a hard veto that records which nearby candidates were lost, including their frequency range and probability pressure. This record is not analytics; it is the trace of futures made unavailable.
+
 ## Counterfactual Harmony
 
 Harmony is the relation between the actual tone and the rejected cloud surrounding it. A collapse is consonant when its ghosts feel close. It is dissonant when the field around it remains dense, distant, or wounded.
@@ -47,6 +49,8 @@ Rhythm is the timing of collapse and refusal. Intervals are irregular because th
 Silence is not absence. A silent collapse is the moment when unrealized pressure is stronger than actual sound.
 
 The canvas still marks the event. The score still records it. The music happened as refusal.
+
+Near-silence should therefore feel like a cut, not a mute button. A silent collapse can leave a faint non-pitched loss gesture, a ducked ghost field, and a visible void, but it must not become a new playable note.
 
 ## Cadence
 
