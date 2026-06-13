@@ -256,6 +256,7 @@ input[type="range"] {
   flex-wrap: wrap;
   justify-content: flex-end;
   pointer-events: none;
+  transition: opacity 900ms ease, transform 900ms ease;
 }
 
 .state-readout span {
@@ -265,6 +266,17 @@ input[type="range"] {
   border: 1px solid rgba(240, 238, 228, 0.12);
   border-radius: 999px;
   font-size: 0.72rem;
+  transition: background 900ms ease, border-color 900ms ease;
+}
+
+body.readout-receded .state-readout {
+  opacity: 0.28;
+  transform: translateY(7px);
+}
+
+body.readout-receded .state-readout span {
+  background: transparent;
+  border-color: transparent;
 }
 
 .guidance-text {

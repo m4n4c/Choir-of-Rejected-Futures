@@ -16,11 +16,15 @@ Actual sound is not performance. It is collapse. The system chooses one candidat
 
 After a sound becomes actual, similar frequencies and timbres are temporarily forbidden. The system loses access to its own recent voice.
 
+In the v0.3 visual dramaturgy, actuality is not a burst. It is a narrow incision: a brief, unmistakable rupture followed by a thin residual wound in the score.
+
 ## Rejected Sound
 
 Rejected sound is not background. It is the unrealized music around the actual event.
 
 Rejected candidates appear as afterimages and sound as faint, filtered, spatial ghost tones. They are quiet because they did not become real, but they still shape the piece.
+
+Visually, rejection should remain relational. A rejected sound is strongest when it can still be seen near the actual event as a thread, arc, haze, or residue of almost-music.
 
 ## Forbidden Sound
 
@@ -30,7 +34,9 @@ Mouse movement, dragging, clicking, and self-censorship create forbidden regions
 
 The user does not play sounds. The user forbids futures.
 
-In v0.2, interdiction is also score material. A drag is a scar through the possibility field. A click is a hard veto that records which nearby candidates were lost, including their frequency range and probability pressure. This record is not analytics; it is the trace of futures made unavailable.
+In v0.2, interdiction is also score material. A drag is an erasure pass through the possibility field. A click is a hard veto that records which nearby candidates were lost, including their frequency range and probability pressure. This record is not analytics; it is the trace of futures made unavailable.
+
+In v0.3, forbidden sound is drawn as active absence. It bends and breaks the grid, dims or removes candidates, leaves black sediment, and records erasure as F-lane notation. A drag should not feel like drawing a musical line; it should feel like possible sounds being rubbed out and slowly returning. A click is not an actual sound event; it is a local future collapse.
 
 ## Counterfactual Harmony
 
@@ -43,6 +49,8 @@ Melody is not a line of notes. It is a path of irreversible choices through a fi
 ## Counterfactual Rhythm
 
 Rhythm is the timing of collapse and refusal. Intervals are irregular because the piece is not a beat machine. It breathes between decision, ghost, and erasure.
+
+The visual rhythm follows the same arc: latent field, pre-collapse tension, actual rupture, rejected afterglow, forbidden absorption, and memory scar. The field should spend much of its time quiet, so the moment of rupture can be legible without becoming spectacle.
 
 ## Silence
 

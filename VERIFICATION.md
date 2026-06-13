@@ -172,3 +172,173 @@ Known verification limit for this calibration:
 
 - The Codex in-app Browser still reported `AudioContext.state: suspended` after automated Start, matching the earlier in-app audio backend limitation.
 - A normal Chrome re-check was attempted, but the Chrome extension environment had no available tabs and blocked new tab creation, so `audioState: running` could not be re-confirmed for this specific volume-calibration patch.
+
+## v0.3 Visual Dramaturgy Edition — 2026-06-13
+
+Change intent:
+
+- Keep the current audio structure intact.
+- Strengthen visual hierarchy and quiet dramaturgy: latent field, pre-collapse tension, actual rupture, rejected afterglow, forbidden absorption, and memory scar.
+- Make `A(t)`, `R(t)`, and `F(t)` more visually distinct without adding a VJ/game/neon layer.
+
+Implementation checks:
+
+- Added `fieldScars` and `fieldLabels` as visual score material.
+- Added frame-local candidate position and pressure caching.
+- Added pre-collapse tension drawing before the actual event.
+- Changed `A(t)` to an austere pale incision plus residual score scar.
+- Changed `R(t)` to favor faint relational threads/arcs around the actual event.
+- Changed `F(t)` voids to draw darker membranes, event-horizon rings, absorption strokes, grid distortion, and longer black sediment.
+- Removed click from `actualTraces`; click now records a hard-veto forbidden scar and does not call `playErasureGesture`.
+- Added `drag-interdiction` handling in the score strip.
+- Added `visualDramaturgy.fieldScars` to exported score JSON.
+- Made **Observe silently** start muted visual collapse instead of only dismissing the overlay.
+- Reduced the dashboard feel by fading the state readout after the first 16 seconds.
+
+Static checks:
+
+- `node --check app.js` passed.
+- `git diff --check` passed.
+- Local HTTP check returned `HTTP/1.0 200 OK`.
+
+Local server:
+
+- Command: `python3 -m http.server 5173 --bind 127.0.0.1`
+- URL: `http://127.0.0.1:5173/?v03-check=20260613`
+- Loaded cache-busted assets: `styles.css?v=20260613v03` and `app.js?v=20260613v03`
+
+Initial in-app Browser state:
+
+- `started`: `false`
+- `audioState`: `uncreated`
+- `audioSelfTest`: `passed`
+- `candidateCount`: `500`
+- `visualEdition`: `v0.3`
+- `fieldScarCount`: `0`
+- console `error`/`warn` count: `0`
+
+Start / autonomous collapse:
+
+- Start button count: `1`.
+- After Start and about 3.6 seconds: `started: true`, `audioStarted: true`, `collapseCount: 3`, `actualTraceCount: 3`, `rejectedAfterimageCount: 81`, `forbiddenZoneCount: 3`, `fieldScarCount: 9`, `fieldLabelCount: 8`, and about `60 FPS`.
+- First-time guidance reached `The others remain as rejected ghosts.`
+- Control panel auto-collapsed.
+- console `error`/`warn` count: `0`.
+
+Interaction checks:
+
+- Pointer move, drag, and click were run in the in-app Browser.
+- Observed state after interaction: `interdictionCount: 2`, `erasureTrailCount: 1`, `erasureBurstCount: 2`, `lastInterdictionCount: 47`, `fieldScarCount: 65`, `forbiddenDensity: 0.4512`, and about `60 FPS`.
+- Guidance updated to `47 nearby futures forbidden. Forbidden sound is active absence.`
+- The state readout receded after the first 16 seconds.
+- console `error`/`warn` count: `0`.
+- Screenshot review showed a darker quiet field, pale actual incisions, faint rejected ghost threads, black forbidden scars/voids, and bottom score-strip notation.
+
+Observe silently path:
+
+- **Observe silently** button count: `1`.
+- After clicking it: `started: true`, `muted: true`, `audioStarted: true`, `overlayVisible: false`, `collapseCount: 2`, `fieldScarCount: 6`, `fieldLabelCount: 6`.
+- The same first-time visual sequence appeared while muted.
+- console `error`/`warn` count: `0`.
+
+Score snapshot:
+
+- Hidden score snapshot parsed successfully.
+- `visualEdition`: `v0.3 Visual Dramaturgy Edition`
+- `visualDramaturgy.fieldScars` was present with `69` exported active scars in the observed muted run.
+- Exported field scars included actual, rejected, and forbidden scar kinds.
+
+Known verification limits:
+
+- The in-app Browser still reported `AudioContext.state: suspended` after automated Start, matching the previous in-app audio backend limitation.
+- A normal Chrome check was attempted through the Codex Chrome Extension, but new tab creation was blocked with `tabs.create blocked by ChatGPT Atlas: unresolved destination group`, and the extension reported `0` available tabs. Therefore `audioState: running` could not be re-confirmed in Chrome for v0.3.
+- Audio synthesis was not structurally changed; click direct audio was reduced by removing its erasure-gesture call.
+
+### v0.3 Easing Follow-Up — 2026-06-13
+
+Change intent:
+
+- Smooth the small void circles created during drag so they ease in and fade out instead of appearing or disappearing abruptly.
+- Reduce drag jitter by removing direct `movementX` / `movementY` radius spikes.
+- Make rejected / memory connector lines one step brighter so the score feels more visibly networked.
+
+Checks:
+
+- `node --check app.js` passed.
+- `git diff --check` passed.
+- In-app Browser loaded `styles.css?v=20260613v03b` and `app.js?v=20260613v03b`.
+- After Start and a drag path, observed state included `erasureTrailCount: 1`, `erasureBurstCount: 1`, `interdictionCount: 1`, `forbiddenZoneCount: 7`, `rejectedAfterimageCount: 75`, and about `60 FPS`.
+- Console `error`/`warn` count: `0`.
+- Screenshot review showed smoother drag void presence and brighter connecting score lines while keeping the dark restrained field.
+
+### v0.3 Recovery Softening Follow-Up — 2026-06-13
+
+Change intent:
+
+- Further soften drag-spawned small void circles by lengthening their ease-in/ease-out windows and removing minimum ring/spoke opacity.
+- Make forbidden candidate absences fade out before release.
+- Make returning sound particles fade and scale back in over about 3.6 seconds instead of reappearing at full size.
+
+Checks:
+
+- `node --check app.js` passed.
+- `git diff --check` passed.
+- In-app Browser loaded `styles.css?v=20260613v03c` and `app.js?v=20260613v03c`.
+- After Start and a drag path, observed state included `erasureTrailCount: 1`, `erasureBurstCount: 1`, `interdictionCount: 1`, `forbiddenZoneCount: 7`, `fieldScarCount: 13`, and about `60 FPS`.
+- After waiting into the recovery phase, observed state included `collapseCount: 24`, `fieldScarCount: 65`, `rejectedAfterimageCount: 53`, and about `60 FPS`.
+- Console `error`/`warn` count: `0`.
+- Screenshot review showed softer void persistence and less abrupt particle return while preserving the dark score field.
+
+### v0.3 Drag Disappearance Final Tuning - 2026-06-13
+
+User follow-up: drag-born small voids now entered softly, and recovering sound particles were smooth, but the disappearance still felt too abrupt.
+
+Changes made:
+
+- Split drag prohibition timing into semantic expiry and visual expiry: `expiresAt` still ends the forbidden pressure, while `visualExpiresAt` keeps the small voids and drag trail fading for a few additional seconds.
+- Added semantic guards in `pressureForCandidate` so visually fading expired zones/trails do not continue to suppress candidates.
+- Extended drag-zone outro easing and lowered the drag detail cutoff so the fine ring/dash layer does not blink away before the void body has faded.
+- Extended erasure-trail visual life while preserving the original interdiction duration.
+- Cache-busted browser assets to `styles.css?v=20260613v03e` and `app.js?v=20260613v03e`.
+
+Checks:
+
+- `node --check app.js` passed.
+- `git diff --check` passed.
+- In-app Browser loaded `styles.css?v=20260613v03e` and `app.js?v=20260613v03e`.
+- After Start and a drag path, observed dataset included `candidateCount: 500`, `collapseCount: 2`, `forbiddenZoneCount: 6`, `erasureTrailCount: 1`, `erasureBurstCount: 1`, `interdictionCount: 1`, `lastInterdictionCount: 11`, and about `60 FPS`.
+- Around 10 seconds after drag, observed `erasureTrailCount: 1`, `erasureBurstCount: 0`, `interdictionPressure: 0.0000`, and about `60 FPS`, confirming the trail remained as visual residue without active interdiction pressure.
+- Around 18 seconds after drag, observed `erasureTrailCount: 0`, continued autonomous collapse, and about `60 FPS`.
+- Console `error`/`warn` count: `0`.
+- Screenshot review across early/mid/late drag states showed the drag scar and small voids easing out instead of cutting off, while the particle recovery behavior from the prior pass stayed unchanged.
+
+### v0.3 Drag Erasure Reframing - 2026-06-13
+
+User follow-up: drag could still read as drawing sound. The desired interaction is closer to the v0.1 eraser feeling: drag removes stars / possible sounds, and possibility slowly returns.
+
+Review:
+
+- Concept / interaction review confirmed the risk that continuous trail marks and repeated small void circles can read as musical inscription.
+- Decision: drag should be treated as erasure, not drawing. Candidate loss and broken score grid should carry the gesture; trail marks should remain subordinate as dark absence.
+
+Changes made:
+
+- Drag-spawned circular voids are no longer drawn as individual marks.
+- Active drag trails now render after the possibility particles, so the drag pass visibly removes or darkens the particles beneath it.
+- The score grid now breaks near active erasure trails instead of simply bending continuously through them.
+- Drag candidate absences use a darker hole treatment without pale ring decoration.
+- Persistent drag field scars render as rubbed-out corridors and black sediment rather than decorative stroked lines.
+- Overlay / documentation wording now says drag erases possible futures rather than writing or carving a scar.
+- Cache-busted browser assets to `styles.css?v=20260613v03g` and `app.js?v=20260613v03g`.
+
+Checks:
+
+- `node --check app.js` passed.
+- `git diff --check` passed.
+- In-app Browser loaded `styles.css?v=20260613v03g` and `app.js?v=20260613v03g`.
+- Overlay hint read: `Move to forbid. Drag to erase possible futures. Click to collapse a local future. Press H to return to this theory.`
+- After Start and a drag path, observed dataset included `candidateCount: 500`, `collapseCount: 1`, `forbiddenZoneCount: 5`, `erasureTrailCount: 1`, `erasureBurstCount: 1`, `interdictionCount: 1`, `lastInterdictionCount: 32`, and about `60 FPS`.
+- Around 12 seconds after drag, observed `erasureTrailCount: 1`, `erasureBurstCount: 0`, `interdictionPressure: 0.0000`, and about `60 FPS`, confirming visual residue without active interdiction pressure.
+- Around 18 seconds after drag, observed `erasureTrailCount: 0`, continued autonomous collapse, and about `60 FPS`.
+- Console `error`/`warn` count: `0`.
+- Screenshot review showed the drag area as a rubbed-out absence in the particle/grid field rather than a chain of newly drawn circles.

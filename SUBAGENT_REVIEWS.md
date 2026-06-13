@@ -79,3 +79,38 @@ The first-time guide was implemented as a short score-synchronized whisper rathe
 ### F — Verification
 
 Verification focused on legibility rather than feature count: cache-busted local load, no console errors, Start overlay and panel behavior, 500-candidate runtime, score snapshot parsing, drag/click interdiction logging, Near-Silence policy behavior, pause/resume, and the known in-app browser audio limitation.
+
+## v0.3 Visual Dramaturgy Subagent Reviews
+
+Three delegated reviews and a local synthesis covered the requested six lenses before and during implementation. The audio system was intentionally left structurally unchanged.
+
+### A — Concept Integrity
+
+The main risk was visual convergence: possible particles, rejected halos, actual scars, forbidden voids, and haze could all read as one restrained visualizer vocabulary. The applied decision was to make `A(t)` a singular pale incision, `R(t)` a relational ghost residue around that incision, and `F(t)` a black interruption that removes grid and candidates.
+
+### B — Visual Art Direction
+
+The review rejected neon, VJ color, and game impact language. v0.3 deepens the background, calms random haze into sparse monochrome observation noise, adds pre-collapse tension, and lets the strongest visual contrast happen only at rupture or interdiction.
+
+### C — Interaction Semantics
+
+Pointer movement remains a weak forbidden lens. Dragging is an erasure groove with a recorded `drag-interdiction`. Clicking no longer draws through `actualTraces` and no longer calls the erasure audio gesture; it records a hard-veto forbidden scar instead. This keeps click as interdiction rather than performance.
+
+Follow-up review after the user noted that drag could read as drawing sound:
+
+- Risk: a continuous drag trail and repeated small void circles can look like the user is writing a musical line, especially after easing makes the gesture feel pleasant.
+- Decision: drag must read as erasure, not inscription. The visible action should be the loss of possible particles and broken score grid, while the trail remains subordinate as a dark absence record.
+- Applied direction: drag-spawned circular voids are no longer drawn as individual marks; candidate absences and grid interruptions carry the gesture. Persistent drag scars are rendered as rubbed-out corridors and black sediment, without pale decorative rings.
+- Sound-policy note: no new note trigger should be added for drag. Any future audio change should favor local ducking or loss of spectrum over a gesture-success sound.
+
+### D — Counterfactual Score
+
+`fieldScars` were added as score material: actual incisions, rejected residues, and forbidden scars persist beyond the momentary event layer. The score strip now treats both `interdiction` and `drag-interdiction` as F-lane notation, and exported JSON includes `visualDramaturgy.fieldScars`.
+
+### E — Performance
+
+A frame-local cache for candidate position and pressure was added before the visual pass. Detailed void drawing is capped, candidate glow is disabled in higher candidate-count stress mode, haze density is reduced above the default range, and rejected connector lines are capped.
+
+### F — First-Time Experience
+
+The first 30 seconds now combine brief A/R/F labels with visual grammar: likely fields tense before collapse, one sound becomes a narrow actual rupture, nearby rejected candidates appear as ghost threads, and forbidden sound is shown as active absence. **Observe silently** now starts collapse muted rather than leaving the viewer in a static overlay dismissal path.

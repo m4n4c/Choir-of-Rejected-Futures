@@ -23,8 +23,19 @@ This revision keeps the MVP small and makes the inversion more immediate:
 - The first law is **Self-Censoring Field**, so the system begins by losing access to its own recent voice.
 - Start now opens a short score-synchronized guidance sequence: possible field, actual collapse, rejected ghosts, forbidden erasure.
 - `F(t)` removes visible candidates and leaves black scars, not just dark decoration.
-- Dragging writes an erasure scar. Clicking records an interdiction ledger of nearby futures that can no longer occur.
+- Dragging removes possible particles from the field like an eraser, then leaves only a dark absence record. Clicking records an interdiction ledger of nearby futures that can no longer occur.
 - Silent collapses and hard vetoes create brief loss gestures in the audio graph instead of new playable notes.
+
+## v0.3 Visual Dramaturgy Edition
+
+This revision keeps the audio structure intact and strengthens the visual score:
+
+- Collapse now has a clearer time shape: latent field, pre-collapse tension, actual rupture, rejected afterglow, forbidden absorption, and memory scar.
+- `A(t)` is drawn as a pale incision and a residual score wound, not a decorative burst.
+- `R(t)` is more relational: near-miss ghosts leave faint arcs and threads around the actual event.
+- `F(t)` behaves more like active absence: cursor movement bends and darkens the field, drag erases a corridor of possible futures, and click opens a silent hard-veto void.
+- The bottom score strip now records drag and click interdictions as F-lane notation, while exported scores include `visualDramaturgy.fieldScars`.
+- The first 30 seconds use brief A/R/F labels and visual emphasis, then recede.
 
 ## How to Experience
 
@@ -45,8 +56,9 @@ Press **Start collapse**. Audio starts only after a browser user gesture.
 ## Controls
 
 - Move the pointer to create a temporary forbidden zone.
-- Drag to carve a stronger erasure path through possible futures.
+- Drag to erase possible particles from a corridor of future sound.
 - Click to hard-delete nearby futures and record what was lost. It does not play a note.
+- **Observe silently** starts the visual collapse muted, so the score can be watched without speaker output.
 - `Space` pauses or resumes collapse.
 - `R` resets the field with a new seed.
 - `S` exports the counterfactual score JSON.
@@ -83,7 +95,7 @@ These policies do not switch between preset songs. They change the law by which 
 
 The **Export score** button downloads JSON containing metadata, seed, settings, event history, actual events, rejected summaries, forbidden zones, policy changes, and timestamps.
 
-The JSON is not just a log. It is a score of collapse, rejection, and censorship.
+The JSON is not just a log. It is a score of collapse, rejection, and censorship. In v0.3 it also includes `visualDramaturgy.fieldScars`, a compact record of actual incisions, rejected ghost residues, and forbidden erasure marks.
 
 ## Notes for Viewers
 

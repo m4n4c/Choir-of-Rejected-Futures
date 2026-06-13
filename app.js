@@ -74,6 +74,8 @@
     erasureTrails: [],
     interdictions: [],
     memoryScars: [],
+    fieldScars: [],
+    fieldLabels: [],
     scoreEvents: [],
     policyChanges: [],
     actualHistory: [],
@@ -698,6 +700,26 @@
     return t * t * (3 - 2 * t);
   }
 
+  function easeOutCubic(value) {
+    const t = clamp(value, 0, 1);
+    return 1 - Math.pow(1 - t, 3);
+  }
+
+  function easeInOutCubic(value) {
+    const t = clamp(value, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function smootherstep01(value) {
+    const t = clamp(value, 0, 1);
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+
+  function hash01(value) {
+    const x = Math.sin(value * 12.9898) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
   function distance(ax, ay, bx, by) {
     return Math.hypot(ax - bx, ay - by);
   }
@@ -787,6 +809,8 @@
     state.erasureTrails = [];
     state.interdictions = [];
     state.memoryScars = [];
+    state.fieldScars = [];
+    state.fieldLabels = [];
     state.scoreEvents = [];
     state.policyChanges = [];
     state.actualHistory = [];
@@ -841,6 +865,7 @@
   }
 
   function candidatePosition(c, time = performance.now()) {
+    if (c.__positionTime === time && c.__position) return c.__position;
     const marginX = clamp(state.width * 0.02, 18, 38);
     const marginTop = clamp(state.height * 0.035, 22, 52);
     const marginBottom = clamp(state.height * 0.032, 20, 48);
@@ -861,7 +886,9 @@
       Math.sin(time * 0.00018 + c.phase2) * entropy * 6;
     const y = lerp(marginTop, state.mainHeight - marginBottom, hybrid) +
       Math.sin(time * 0.00027 + c.phase) * entropy * 10;
-    return { x, y };
+    c.__positionTime = time;
+    c.__position = { x, y };
+    return c.__position;
   }
 
   function updateCandidates(dt, time) {
@@ -899,16 +926,19 @@
   }
 
   function cleanup(time) {
-    state.forbiddenZones = state.forbiddenZones.filter((zone) => zone.expiresAt > time);
+    state.forbiddenZones = state.forbiddenZones.filter((zone) => (zone.visualExpiresAt || zone.expiresAt) > time);
     state.rejectedAfterimages = state.rejectedAfterimages.filter((g) => g.expiresAt > time);
     state.actualTraces = state.actualTraces.filter((trace) => trace.expiresAt > time);
     state.erasureBursts = state.erasureBursts.filter((burst) => burst.expiresAt > time);
-    state.erasureTrails = state.erasureTrails.filter((trail) => trail.expiresAt > time);
+    state.erasureTrails = state.erasureTrails.filter((trail) => (trail.visualExpiresAt || trail.expiresAt) > time);
     state.memoryScars = state.memoryScars.filter((scar) => scar.expiresAt > time);
+    state.fieldScars = state.fieldScars.filter((scar) => scar.expiresAt > time);
+    state.fieldLabels = state.fieldLabels.filter((label) => label.expiresAt > time);
     state.recentInterdictionPressure = Math.max(0, state.recentInterdictionPressure - 0.004);
   }
 
   function pressureForCandidate(c, time) {
+    if (c.__pressureTime === time && c.__pressure !== undefined) return c.__pressure;
     const pos = candidatePosition(c, time);
     let pressure = c.forbiddenUntil > time ? 0.95 : 0;
     if (c.erasedUntil > time) pressure = Math.max(pressure, 0.98);
@@ -920,6 +950,7 @@
     }
 
     for (const zone of state.forbiddenZones) {
+      if (zone.expiresAt <= time) continue;
       const life = clamp((zone.expiresAt - time) / zone.life, 0, 1);
       const decay = zone.kind === "self" ? Math.pow(life, 0.55) : Math.pow(life, 0.75);
       if (zone.kind === "self") {
@@ -934,6 +965,7 @@
     }
 
     for (const trail of state.erasureTrails) {
+      if (trail.expiresAt <= time) continue;
       if (!trail.points || trail.points.length < 2) continue;
       const life = clamp((trail.expiresAt - time) / trail.life, 0, 1);
       let nearest = Infinity;
@@ -946,7 +978,17 @@
       pressure += trail.strength * Math.pow(life, 0.72) * local;
     }
 
-    return clamp(pressure, 0, 1);
+    c.__pressureTime = time;
+    c.__pressure = clamp(pressure, 0, 1);
+    return c.__pressure;
+  }
+
+  function candidateRecoveryVisibility(c, time) {
+    const recoveryStart = Math.max(c.erasedUntil || 0, c.forbiddenUntil || 0);
+    if (!recoveryStart || time <= recoveryStart) return time <= recoveryStart ? 0 : 1;
+    const elapsed = time - recoveryStart;
+    if (elapsed >= 3600) return 1;
+    return smootherstep01(elapsed / 3600);
   }
 
   function estimateForbiddenDensity(time) {
@@ -1198,6 +1240,7 @@
         relation: ghost.relation
       });
     }
+    addCollapseScars(trace, rejected, pos, time);
 
     if (!silent && anchor) {
       anchor.memoryWeight = 1;
@@ -1253,6 +1296,128 @@
     };
   }
 
+  function pushFieldScar(scar) {
+    state.fieldScars.push(scar);
+    if (state.fieldScars.length > 260) {
+      state.fieldScars.splice(0, state.fieldScars.length - 260);
+    }
+  }
+
+  function addFieldLabel(kind, text, x, y, time, life = 2600) {
+    if (nowSeconds() > 30) return;
+    state.fieldLabels.push({
+      kind,
+      text,
+      x: clamp(x, 18, state.width - 18),
+      y: clamp(y, 24, state.mainHeight - 24),
+      createdAt: time,
+      expiresAt: time + life,
+      life
+    });
+    if (state.fieldLabels.length > 24) {
+      state.fieldLabels.splice(0, state.fieldLabels.length - 24);
+    }
+  }
+
+  function normalizedPoint(x, y) {
+    return {
+      x: Number((x / Math.max(1, state.width)).toFixed(4)),
+      y: Number((y / Math.max(1, state.mainHeight)).toFixed(4))
+    };
+  }
+
+  function denormalizedPoint(sample) {
+    return {
+      x: sample.x * state.width,
+      y: sample.y * state.mainHeight
+    };
+  }
+
+  function addCollapseScars(trace, rejected, pos, time) {
+    const ghostSamples = rejected.slice(0, 22).map((ghost) => {
+      const ghostPos = candidatePosition(ghost.candidate, time);
+      return {
+        ...normalizedPoint(ghostPos.x, ghostPos.y),
+        weight: Number(ghost.weight.toFixed(4)),
+        relation: Number(ghost.relation.toFixed(4)),
+        phase: Number((ghost.candidate.phase || 0).toFixed(4))
+      };
+    });
+
+    pushFieldScar({
+      kind: "actual",
+      x: pos.x,
+      y: pos.y,
+      silent: trace.silent,
+      policy: trace.policy,
+      rejectedCount: trace.rejectedCount,
+      forbiddenDensity: trace.forbiddenDensity,
+      createdAt: time,
+      expiresAt: time + (trace.silent ? 24000 : 38000),
+      life: trace.silent ? 24000 : 38000
+    });
+
+    if (ghostSamples.length) {
+      pushFieldScar({
+        kind: "rejected",
+        x: pos.x,
+        y: pos.y,
+        samples: ghostSamples,
+        silent: trace.silent,
+        createdAt: time,
+        expiresAt: time + 26000,
+        life: 26000
+      });
+    }
+
+    if (state.collapseCount <= 4) {
+      addFieldLabel("actual", "A(t)", pos.x + 13, pos.y - 22, time, 2300);
+      if (ghostSamples.length) {
+        let x = 0;
+        let y = 0;
+        for (const sample of ghostSamples.slice(0, 8)) {
+          const point = denormalizedPoint(sample);
+          x += point.x;
+          y += point.y;
+        }
+        const count = Math.min(8, ghostSamples.length);
+        addFieldLabel("rejected", "R(t)", x / count + 12, y / count + 18, time + 320, 2600);
+      }
+    }
+  }
+
+  function addForbiddenFieldScar(source, detail, lost, time, points = null) {
+    const samples = lost.slice(0, 34).map((sample) => ({
+      x: sample.x,
+      y: sample.y,
+      probability: sample.probability
+    }));
+    const center = detail.x !== undefined
+      ? { x: detail.x * state.width, y: detail.y * state.mainHeight }
+      : {
+          x: detail.to ? detail.to.x * state.width : state.width * 0.5,
+          y: detail.to ? detail.to.y * state.mainHeight : state.mainHeight * 0.5
+        };
+    pushFieldScar({
+      kind: "forbidden",
+      source,
+      x: center.x,
+      y: center.y,
+      radius: detail.radius || detail.width || state.settings.forbiddenRadius,
+      from: detail.from,
+      to: detail.to,
+      points: points
+        ? points.filter((_, index) => index % Math.max(1, Math.floor(points.length / 34)) === 0).map((point) => normalizedPoint(point.x, point.y))
+        : null,
+      samples,
+      lostCount: lost.length,
+      createdAt: time,
+      expiresAt: time + (source === "drag-scar" ? 44000 : 34000),
+      life: source === "drag-scar" ? 44000 : 34000
+    });
+    addFieldLabel("forbidden", "F(t)", center.x + 14, center.y + 24, time, 2600);
+  }
+
   function addSelfCensorshipZone(candidate, pos, time) {
     const seconds = state.settings.censorSeconds;
     state.forbiddenZones.push({
@@ -1269,6 +1434,19 @@
       life: seconds * 1000,
       source: "self-censorship"
     });
+    pushFieldScar({
+      kind: "forbidden",
+      source: "self-censorship",
+      x: pos.x,
+      y: pos.y,
+      radius: lerp(54, 128, candidate.amplitude),
+      samples: [],
+      lostCount: 0,
+      createdAt: time,
+      expiresAt: time + 22000,
+      life: 22000
+    });
+    if (state.collapseCount <= 4) addFieldLabel("forbidden", "F(t)", pos.x - 28, pos.y + 34, time + 540, 2500);
   }
 
   function addSilentVoid(pos, time, density) {
@@ -1284,6 +1462,19 @@
       life,
       source: "silent-collapse"
     });
+    pushFieldScar({
+      kind: "forbidden",
+      source: "silent-collapse",
+      x: pos.x,
+      y: pos.y,
+      radius: lerp(80, 170, density),
+      samples: [],
+      lostCount: 0,
+      createdAt: time,
+      expiresAt: time + 26000,
+      life: 26000
+    });
+    if (state.collapseCount <= 4) addFieldLabel("forbidden", "F(t)", pos.x - 30, pos.y + 36, time + 480, 2500);
   }
 
   function scheduleNextCollapse(time) {
@@ -1309,17 +1500,21 @@
       scheduleNextCollapse(time);
     }
 
-    ctx.fillStyle = "rgba(5, 6, 6, 0.48)";
+    ctx.fillStyle = "rgba(3, 4, 4, 0.62)";
     ctx.fillRect(0, 0, state.width, state.height);
+    drawFieldAtmosphere(time);
     drawScoreGrid(time);
+    drawPreCollapseTension(time);
+    drawFieldScars(time);
     drawEntropyHaze(time);
     drawForbiddenVoids(time);
-    drawErasureTrails(time);
     drawPossibilityField(time);
+    drawErasureTrails(time);
     drawErasureBursts(time);
     drawMemoryScars(time);
     drawRejectedAfterimages(time);
     drawActualTraces(time);
+    drawFieldLabels(time);
     drawGuidanceLayer(time);
     drawScoreStrip(time);
     updateGuidanceText(time);
@@ -1335,46 +1530,408 @@
     state.fps = state.frameSamples.reduce((sum, sample) => sum + sample, 0) / state.frameSamples.length;
   }
 
+  function fieldDistortionAt(x, y, time, scale = 1) {
+    let dx = 0;
+    let dy = 0;
+    let inspected = 0;
+
+    for (let i = state.forbiddenZones.length - 1; i >= 0 && inspected < 16; i -= 1) {
+      const zone = state.forbiddenZones[i];
+      if (zone.expiresAt <= time || zone.x === undefined || zone.y === undefined) continue;
+      inspected += 1;
+      const life = clamp((zone.expiresAt - time) / zone.life, 0, 1);
+      const radius = (zone.radius || 84) * (zone.source === "cursor-wake" ? 1.15 : 1.45);
+      const d = Math.max(0.001, distance(x, y, zone.x, zone.y));
+      const local = 1 - smoothstep(radius * 0.25, radius, d);
+      if (local <= 0) continue;
+      const strength = (zone.strength || 0.3) * Math.pow(life, 0.62) * local * scale;
+      const nx = (zone.x - x) / d;
+      const ny = (zone.y - y) / d;
+      const pull = radius * 0.075 * strength;
+      dx += nx * pull;
+      dy += ny * pull;
+      dx += -ny * radius * 0.012 * strength;
+      dy += nx * radius * 0.012 * strength;
+    }
+
+    if (state.pointer.active && time - state.pointer.lastMove < 1800) {
+      const radius = state.settings.forbiddenRadius * 1.22;
+      const d = Math.max(0.001, distance(x, y, state.pointer.x, state.pointer.y));
+      const local = 1 - smoothstep(radius * 0.35, radius, d);
+      if (local > 0) {
+        const life = 1 - (time - state.pointer.lastMove) / 1800;
+        const nx = (x - state.pointer.x) / d;
+        const ny = (y - state.pointer.y) / d;
+        const push = radius * 0.028 * local * life * scale;
+        dx += nx * push;
+        dy += ny * push;
+      }
+    }
+
+    for (let i = state.actualTraces.length - 1; i >= 0 && i >= state.actualTraces.length - 7; i -= 1) {
+      const trace = state.actualTraces[i];
+      const age = time - trace.createdAt;
+      if (age < 0 || age > 1300) continue;
+      const life = 1 - age / 1300;
+      const nearX = 1 - smoothstep(0, 48, Math.abs(x - trace.x));
+      const nearY = 1 - smoothstep(0, state.mainHeight * 0.38, Math.abs(y - trace.y));
+      const local = nearX * nearY * life * scale;
+      if (local <= 0) continue;
+      const side = x >= trace.x ? 1 : -1;
+      dx += side * (trace.silent ? 3 : 8) * local;
+      dy += Math.sin(age * 0.009 + y * 0.03) * 1.6 * local;
+    }
+
+    return { x: x + dx, y: y + dy };
+  }
+
+  function candidateVisualPosition(pos, pressure, time) {
+    if (pressure < 0.12 && state.lastForbiddenDensity < 0.08) return pos;
+    const warped = fieldDistortionAt(pos.x, pos.y, time, 0.82);
+    const mix = clamp(pressure * 1.15 + state.lastForbiddenDensity * 0.18, 0, 0.86);
+    return {
+      x: lerp(pos.x, warped.x, mix),
+      y: lerp(pos.y, warped.y, mix)
+    };
+  }
+
+  function drawFieldAtmosphere(time) {
+    const breath = 0.5 + Math.sin(time * 0.00034) * 0.5;
+    const gradient = ctx.createRadialGradient(
+      state.width * 0.5,
+      state.mainHeight * 0.48,
+      Math.min(state.width, state.mainHeight) * 0.08,
+      state.width * 0.5,
+      state.mainHeight * 0.48,
+      Math.max(state.width, state.mainHeight) * 0.72
+    );
+    gradient.addColorStop(0, `rgba(10, 12, 12, ${0.02 + breath * 0.025})`);
+    gradient.addColorStop(0.62, "rgba(3, 4, 4, 0)");
+    gradient.addColorStop(1, `rgba(0, 0, 0, ${0.32 + state.lastForbiddenDensity * 0.16})`);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, state.width, state.mainHeight);
+  }
+
   function drawScoreGrid(time) {
     const w = state.width;
     const h = state.mainHeight;
     ctx.save();
-    ctx.strokeStyle = "rgba(240, 238, 228, 0.055)";
+    ctx.strokeStyle = "rgba(240, 238, 228, 0.047)";
     ctx.lineWidth = 1;
 
     const referenceFreqs = [40, 55, 80, 110, 160, 220, 320, 440, 640, 880, 1280, 1760, 2560, 3520, 5120];
     for (const freq of referenceFreqs) {
       const x = lerp(34, w - 34, freqToNorm(freq));
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + Math.sin(time * 0.00015 + freq) * 5, h);
-      ctx.stroke();
+      let drawing = false;
+      for (let step = 0; step <= 18; step += 1) {
+        const y = (h / 18) * step;
+        const baseX = x + Math.sin(time * 0.00015 + freq + step * 0.21) * 4.2;
+        const point = fieldDistortionAt(baseX, y, time, 0.62);
+        if (erasureTrailInfluenceAt(point.x, point.y, time) > 0.28) {
+          if (drawing) {
+            ctx.stroke();
+            drawing = false;
+          }
+          continue;
+        }
+        if (!drawing) {
+          ctx.beginPath();
+          ctx.moveTo(point.x, point.y);
+          drawing = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      if (drawing) ctx.stroke();
     }
 
     for (let i = 1; i < 8; i += 1) {
       const y = (h / 8) * i + Math.sin(time * 0.00023 + i) * 3;
+      let drawing = false;
+      for (let step = 0; step <= 24; step += 1) {
+        const x = (w / 24) * step;
+        const point = fieldDistortionAt(x, y, time, 0.54);
+        if (erasureTrailInfluenceAt(point.x, point.y, time) > 0.28) {
+          if (drawing) {
+            ctx.stroke();
+            drawing = false;
+          }
+          continue;
+        }
+        if (!drawing) {
+          ctx.beginPath();
+          ctx.moveTo(point.x, point.y);
+          drawing = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      if (drawing) ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function erasureTrailInfluenceAt(x, y, time) {
+    let strongest = 0;
+    for (let i = state.erasureTrails.length - 1; i >= 0 && i >= state.erasureTrails.length - 4; i -= 1) {
+      const trail = state.erasureTrails[i];
+      if (!trail.points || trail.points.length < 2) continue;
+      const visualExpiresAt = trail.visualExpiresAt || trail.expiresAt;
+      if (visualExpiresAt <= time) continue;
+      const visualLife = trail.visualLife || trail.life;
+      const life = clamp((visualExpiresAt - time) / visualLife, 0, 1);
+      let nearest = Infinity;
+      for (let j = 1; j < trail.points.length; j += 1) {
+        const a = trail.points[j - 1];
+        const b = trail.points[j];
+        nearest = Math.min(nearest, distanceToSegment(x, y, a.x, a.y, b.x, b.y));
+      }
+      const width = trail.width * 1.36;
+      const local = 1 - smoothstep(width * 0.26, width, nearest);
+      strongest = Math.max(strongest, local * easeInOutCubic(smootherstep01(life / 0.72)));
+    }
+    return clamp(strongest, 0, 1);
+  }
+
+  function findVisualTensionAnchor(time) {
+    let best = null;
+    let bestScore = -1;
+    for (const c of state.candidates) {
+      const pressure = pressureForCandidate(c, time);
+      if (pressure > 0.88) continue;
+      const readiness = c.probability * (1 - pressure);
+      const centerPull = 1 - Math.abs((c.spectralPosition || 0.5) - 0.5) * 0.34;
+      const score = readiness * (0.72 + c.amplitude * 0.28) * centerPull;
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function drawPreCollapseTension(time) {
+    if (!state.started || state.paused) return;
+    const until = state.nextCollapseAt - time;
+    if (until < 0 || until > 1750) return;
+    const intensity = Math.pow(1 - smoothstep(0, 1750, until), 1.35);
+    if (intensity <= 0.025) return;
+    const anchor = findVisualTensionAnchor(time);
+    if (!anchor) return;
+    const raw = candidatePosition(anchor, time);
+    const pressure = pressureForCandidate(anchor, time);
+    const pos = candidateVisualPosition(raw, pressure, time);
+    const radius = lerp(22, 74, intensity);
+    const breath = 0.5 + Math.sin(time * 0.007 + anchor.phase) * 0.5;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(240, 238, 228, ${0.035 + intensity * 0.12})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius, Math.PI * 0.1, Math.PI * (1.18 + breath * 0.2));
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(216, 184, 106, ${0.025 + intensity * 0.07})`;
+    ctx.setLineDash([1, 9]);
+    ctx.beginPath();
+    ctx.moveTo(pos.x, clamp(pos.y - radius * 1.8, 0, state.mainHeight));
+    ctx.lineTo(pos.x + Math.sin(time * 0.004) * 9, clamp(pos.y + radius * 1.8, 0, state.mainHeight));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let i = 0; i < 5; i += 1) {
+      const angle = anchor.phase + i * 1.72 + time * 0.00012;
+      const inner = radius * (0.34 + i * 0.08);
+      const outer = radius * (0.82 + i * 0.09);
+      ctx.strokeStyle = `rgba(0, 0, 0, ${0.12 * intensity})`;
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
+      ctx.moveTo(pos.x + Math.cos(angle) * inner, pos.y + Math.sin(angle) * inner);
+      ctx.lineTo(pos.x + Math.cos(angle) * outer, pos.y + Math.sin(angle) * outer);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  function drawEntropyHaze(time) {
-    const density = 42 + Math.floor(state.settings.entropy * 128 + state.lastForbiddenDensity * 72);
+  function drawFieldScars(time) {
     ctx.save();
-    ctx.globalAlpha = 0.14 + state.settings.entropy * 0.12;
-    for (let i = 0; i < density; i += 1) {
-      const x = Math.random() * state.width;
-      const y = Math.random() * state.mainHeight;
-      const len = 2 + Math.random() * 18 * state.settings.entropy;
-      const hue = 38 + Math.random() * 128;
-      ctx.strokeStyle = `hsla(${hue}, 28%, ${44 + Math.random() * 30}%, ${0.06 + Math.random() * 0.11})`;
-      ctx.lineWidth = Math.random() * 1.2;
+    for (const scar of state.fieldScars) {
+      const life = clamp((scar.expiresAt - time) / scar.life, 0, 1);
+      if (life <= 0) continue;
+      const age = time - scar.createdAt;
+      if (scar.kind === "actual") {
+        const span = clamp(110 + scar.rejectedCount * 3.5 + scar.forbiddenDensity * 160, 120, state.mainHeight * 0.58);
+        const fromY = clamp(scar.y - span * 0.5, 0, state.mainHeight);
+        const toY = clamp(scar.y + span * 0.5, 0, state.mainHeight);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = `rgba(0, 0, 0, ${0.18 + life * 0.2})`;
+        ctx.lineWidth = scar.silent ? 5 : 3.2;
+        ctx.beginPath();
+        ctx.moveTo(scar.x - 1.8, fromY);
+        ctx.lineTo(scar.x + Math.sin(age * 0.0018) * 4, toY);
+        ctx.stroke();
+        ctx.strokeStyle = scar.silent
+          ? `rgba(240, 238, 228, ${0.06 * life})`
+          : `rgba(240, 238, 228, ${0.045 + 0.11 * life})`;
+        ctx.lineWidth = scar.silent ? 0.8 : 1;
+        ctx.setLineDash(scar.silent ? [1, 14] : [12, 18]);
+        ctx.beginPath();
+        ctx.moveTo(scar.x + 0.5, fromY);
+        ctx.lineTo(scar.x + Math.sin(age * 0.0014) * 3, toY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (scar.kind === "rejected" && scar.samples?.length) {
+        const cloudAlpha = life * (scar.silent ? 0.05 : 0.095);
+        for (let i = 0; i < scar.samples.length; i += 1) {
+          const sample = scar.samples[i];
+          const point = denormalizedPoint(sample);
+          const weight = sample.weight || 0.2;
+          const alpha = cloudAlpha * weight;
+          if (alpha <= 0.002) continue;
+          const midX = (scar.x + point.x) * 0.5 + Math.sin((sample.phase || 0) + age * 0.0011) * 14;
+          const midY = (scar.y + point.y) * 0.5 + Math.cos((sample.phase || 0) + age * 0.0013) * 10;
+          ctx.strokeStyle = `rgba(240, 238, 228, ${alpha})`;
+          ctx.lineWidth = 0.8;
+          if (i % 3 === 0) ctx.setLineDash([2, 10]);
+          else ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(scar.x, scar.y);
+          ctx.quadraticCurveTo(midX, midY, point.x, point.y);
+          ctx.stroke();
+          if (i % 4 === 0) {
+            ctx.fillStyle = `rgba(240, 238, 228, ${alpha * 0.86})`;
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, 0.9 + weight * 2.2, 0, TAU);
+            ctx.fill();
+          }
+        }
+        ctx.setLineDash([]);
+      } else if (scar.kind === "forbidden") {
+        const ageProgress = clamp((time - scar.createdAt) / scar.life, 0, 1);
+        const alpha = Math.pow(life, 0.78) * smoothstep(0, 0.08, ageProgress);
+        if (scar.points?.length > 1) {
+          const points = scar.points.map(denormalizedPoint);
+          if (scar.source === "drag-scar") {
+            drawErasureCorridor(points, scar.radius || 52, alpha * 0.78, time, true);
+          } else {
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.66})`;
+            ctx.lineWidth = Math.max(12, (scar.radius || 52) * (0.58 + easeOutCubic(alpha) * 0.18));
+            drawPointPath(points);
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(240, 238, 228, ${alpha * 0.065})`;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([1, 13]);
+            drawPointPath(points);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        } else {
+          const radius = (scar.radius || 84) * lerp(0.7, 0.92, easeOutCubic(ageProgress));
+          ctx.fillStyle = `rgba(0, 0, 0, ${alpha * 0.52})`;
+          ctx.beginPath();
+          ctx.arc(scar.x, scar.y, radius, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(240, 238, 228, ${alpha * 0.065})`;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 16]);
+          ctx.beginPath();
+          ctx.arc(scar.x, scar.y, radius * 1.04, 0, TAU);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        if (scar.samples?.length) {
+          for (let i = 0; i < scar.samples.length; i += 2) {
+            const point = denormalizedPoint(scar.samples[i]);
+            if (scar.source === "drag-scar") {
+              const radius = 1.4 + (i % 5) * 0.28;
+              ctx.fillStyle = `rgba(0, 0, 0, ${alpha * 0.26})`;
+              ctx.beginPath();
+              ctx.arc(point.x, point.y, radius, 0, TAU);
+              ctx.fill();
+              continue;
+            }
+            const d = Math.max(0.001, distance(point.x, point.y, scar.x, scar.y));
+            const nx = (scar.x - point.x) / d;
+            const ny = (scar.y - point.y) / d;
+            ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.38})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(point.x, point.y);
+            ctx.lineTo(point.x + nx * 10, point.y + ny * 10);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPointPath(points) {
+    ctx.beginPath();
+    for (let i = 0; i < points.length; i += 1) {
+      const point = points[i];
+      if (i === 0) ctx.moveTo(point.x, point.y);
+      else ctx.lineTo(point.x, point.y);
+    }
+  }
+
+  function drawErasureCorridor(points, width, alpha, time, settled = false) {
+    if (!points?.length || points.length < 2 || alpha <= 0.002) return;
+    const baseWidth = Math.max(10, width);
+    const coreWidth = baseWidth * (settled ? 0.76 : 0.88);
+    const washWidth = baseWidth * (settled ? 1.85 : 2.18);
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * (settled ? 0.16 : 0.2)})`;
+    ctx.lineWidth = washWidth;
+    drawPointPath(points);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * (settled ? 0.38 : 0.48)})`;
+    ctx.lineWidth = coreWidth;
+    drawPointPath(points);
+    ctx.stroke();
+
+    const sampleStep = Math.max(2, Math.floor(points.length / (settled ? 10 : 14)));
+    for (let i = 0; i < points.length; i += sampleStep) {
+      const point = points[i];
+      const jitter = hash01(point.x * 0.013 + point.y * 0.017 + i * 3.19);
+      const angle = hash01(point.x * 0.009 + point.y * 0.011 + time * 0.00003) * TAU;
+      ctx.fillStyle = `rgba(0, 0, 0, ${alpha * (0.055 + jitter * 0.08)})`;
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(time * 0.0001 + i) * len, y + Math.sin(time * 0.00012 + i) * len);
+      ctx.ellipse(
+        point.x,
+        point.y,
+        baseWidth * (0.14 + jitter * 0.2),
+        baseWidth * (0.035 + jitter * 0.055),
+        angle,
+        0,
+        TAU
+      );
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawEntropyHaze(time) {
+    const stress = state.candidates.length > 560 ? 0.62 : 1;
+    const density = Math.floor((26 + state.settings.entropy * 76 + state.lastForbiddenDensity * 32) * stress);
+    ctx.save();
+    ctx.globalAlpha = 0.08 + state.settings.entropy * 0.055;
+    for (let i = 0; i < density; i += 1) {
+      const x = hash01(i * 17.13) * state.width;
+      const y = hash01(i * 41.77) * state.mainHeight;
+      const len = 2 + hash01(i * 9.43) * 12 * state.settings.entropy;
+      const angle = time * 0.00006 + hash01(i * 5.91) * TAU;
+      const drift = Math.sin(time * 0.00019 + i) * 4;
+      ctx.strokeStyle = `rgba(240, 238, 228, ${0.025 + hash01(i * 3.19) * 0.055})`;
+      ctx.lineWidth = 0.35 + hash01(i * 2.71) * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(x + drift, y);
+      ctx.lineTo(x + drift + Math.cos(angle) * len, y + Math.sin(angle) * len);
       ctx.stroke();
     }
     ctx.restore();
@@ -1382,32 +1939,67 @@
 
   function drawForbiddenVoids(time) {
     ctx.save();
+    let detailedVoids = 0;
     for (const zone of state.forbiddenZones) {
-      const life = clamp((zone.expiresAt - time) / zone.life, 0, 1);
+      const softDrag = zone.source === "drag-scar" || zone.source === "drag-begin";
+      if (softDrag) continue;
+      const visualExpiresAt = zone.visualExpiresAt || zone.expiresAt;
+      const visualLife = zone.visualLife || zone.life;
+      const ageProgress = clamp((time - zone.createdAt) / zone.life, 0, 1);
+      const life = clamp((visualExpiresAt - time) / visualLife, 0, 1);
+      const introWindow = softDrag ? 0.26 : 0.1;
+      const outroWindow = softDrag ? 0.62 : 0.24;
+      const intro = smootherstep01(ageProgress / introWindow);
+      const outro = smootherstep01(life / outroWindow);
+      const presence = easeInOutCubic(intro) * easeInOutCubic(outro);
+      if (presence <= 0.0008) continue;
+      const easedProgress = easeOutCubic(smoothstep(0, softDrag ? 0.34 : 0.18, ageProgress));
+      const detail = detailedVoids < 18 && presence > (softDrag ? 0.003 : 0.1);
       if (zone.kind === "self") {
         const marginX = clamp(state.width * 0.02, 18, 38);
         const x = lerp(marginX, state.width - marginX, displayFieldNorm(freqToNorm(zone.frequency)));
         const band = clamp(zone.octaves * state.width * 0.18, 26, 120);
         const gradient = ctx.createLinearGradient(x - band, 0, x + band, 0);
         gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
-        gradient.addColorStop(0.5, `rgba(0, 0, 0, ${0.25 + life * 0.46})`);
+        gradient.addColorStop(0.5, `rgba(0, 0, 0, ${(0.18 + life * 0.42) * presence})`);
         gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = gradient;
         ctx.fillRect(x - band, 0, band * 2, state.mainHeight);
-        drawVoidCircle(zone.x, zone.y, zone.radius * (0.8 + life * 0.5), 0.18 + life * 0.34);
+        drawVoidCircle(
+          zone.x,
+          zone.y,
+          zone.radius * lerp(0.34, 1.22, easedProgress) * (0.94 + life * 0.08),
+          (0.14 + life * 0.32) * presence,
+          time,
+          detail,
+          zone.source
+        );
       } else {
-        drawVoidCircle(zone.x, zone.y, zone.radius * (0.85 + (1 - life) * 0.25), zone.strength * (0.32 + life * 0.68));
+        drawVoidCircle(
+          zone.x,
+          zone.y,
+          zone.radius * lerp(softDrag ? 0.22 : 0.42, softDrag ? 1.02 : 1.06, easedProgress),
+          zone.strength * (softDrag ? 0.82 : 1) * (0.22 + life * 0.68) * presence,
+          time,
+          detail,
+          zone.source
+        );
       }
+      if (detail) detailedVoids += 1;
     }
 
     if (state.pointer.active && time - state.pointer.lastMove < 2400) {
       const life = clamp(1 - (time - state.pointer.lastMove) / 2400, 0, 1);
-      drawVoidCircle(state.pointer.x, state.pointer.y, state.settings.forbiddenRadius, 0.32 + life * 0.36);
-      ctx.strokeStyle = `rgba(240, 238, 228, ${0.12 * life})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(state.pointer.x, state.pointer.y, state.settings.forbiddenRadius, 0, TAU);
-      ctx.stroke();
+      if (state.pointer.dragging) {
+        drawErasureCursor(state.pointer.x, state.pointer.y, state.settings.forbiddenRadius * 0.92, 0.18 + life * 0.18);
+      } else {
+        drawVoidCircle(state.pointer.x, state.pointer.y, state.settings.forbiddenRadius, 0.32 + life * 0.36, time, true, "pointer");
+        ctx.strokeStyle = `rgba(240, 238, 228, ${0.12 * life})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(state.pointer.x, state.pointer.y, state.settings.forbiddenRadius, 0, TAU);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
@@ -1416,32 +2008,23 @@
     ctx.save();
     for (const trail of state.erasureTrails) {
       if (!trail.points || trail.points.length < 2) continue;
-      const life = clamp((trail.expiresAt - time) / trail.life, 0, 1);
-      const alpha = Math.pow(life, 0.72);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = `rgba(0, 0, 0, ${0.48 + alpha * 0.36})`;
-      ctx.lineWidth = trail.width * (0.7 + (1 - life) * 0.18);
-      ctx.beginPath();
-      ctx.moveTo(trail.points[0].x, trail.points[0].y);
-      for (let i = 1; i < trail.points.length; i += 1) {
-        ctx.lineTo(trail.points[i].x, trail.points[i].y);
-      }
-      ctx.stroke();
-
-      ctx.strokeStyle = `rgba(240, 238, 228, ${0.06 * alpha})`;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([1, 8]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const visualExpiresAt = trail.visualExpiresAt || trail.expiresAt;
+      const visualLife = trail.visualLife || trail.life;
+      const life = clamp((visualExpiresAt - time) / visualLife, 0, 1);
+      const ageProgress = clamp((time - trail.createdAt) / trail.life, 0, 1);
+      const intro = smootherstep01(ageProgress / 0.08);
+      const outro = smootherstep01(life / 0.72);
+      const alpha = intro * easeInOutCubic(outro);
+      if (alpha <= 0.002) continue;
+      drawErasureCorridor(trail.points, trail.width, alpha, time, false);
     }
     ctx.restore();
   }
 
-  function drawVoidCircle(x, y, radius, alpha) {
+  function drawErasureCursor(x, y, radius, alpha) {
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, `rgba(0, 0, 0, ${clamp(alpha, 0, 0.86)})`);
-    gradient.addColorStop(0.62, `rgba(0, 0, 0, ${clamp(alpha * 0.64, 0, 0.7)})`);
+    gradient.addColorStop(0, `rgba(0, 0, 0, ${clamp(alpha * 1.25, 0, 0.62)})`);
+    gradient.addColorStop(0.5, `rgba(0, 0, 0, ${clamp(alpha * 0.48, 0, 0.28)})`);
     gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = gradient;
     ctx.beginPath();
@@ -1449,36 +2032,81 @@
     ctx.fill();
   }
 
+  function drawVoidCircle(x, y, radius, alpha, time, detailed = false, source = "void") {
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, `rgba(0, 0, 0, ${clamp(alpha * 1.16, 0, 0.94)})`);
+    gradient.addColorStop(0.46, `rgba(0, 0, 0, ${clamp(alpha * 0.78, 0, 0.78)})`);
+    gradient.addColorStop(0.78, `rgba(0, 0, 0, ${clamp(alpha * 0.28, 0, 0.42)})`);
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TAU);
+    ctx.fill();
+
+    if (!detailed) return;
+
+    const softDrag = source === "drag-scar" || source === "drag-begin";
+    const ringAlpha = clamp(alpha * (softDrag ? 0.08 : 0.14), 0, softDrag ? 0.07 : 0.12);
+    ctx.strokeStyle = `rgba(240, 238, 228, ${ringAlpha})`;
+    ctx.lineWidth = source === "hard-veto" ? 1.2 : (softDrag ? 0.65 : 0.8);
+    ctx.setLineDash(source === "pointer" ? [1, 10] : [2, 13]);
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 0.82, time * 0.00022, Math.PI * 1.42 + time * 0.00022);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const spokes = source === "hard-veto" ? 9 : (softDrag ? 4 : 5);
+    for (let i = 0; i < spokes; i += 1) {
+      const angle = hash01(i * 19.7 + x * 0.013 + y * 0.007) * TAU + time * 0.00012;
+      const outer = radius * (0.66 + hash01(i * 3.31) * 0.3);
+      const inner = radius * (0.18 + hash01(i * 4.17) * 0.18);
+      ctx.strokeStyle = `rgba(0, 0, 0, ${clamp(alpha * (softDrag ? 0.18 : 0.32), 0, softDrag ? 0.26 : 0.46)})`;
+      ctx.lineWidth = (softDrag ? 0.7 : 1) + hash01(i * 8.23) * (softDrag ? 0.8 : 1.4);
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(angle) * outer, y + Math.sin(angle) * outer);
+      ctx.lineTo(x + Math.cos(angle + 0.08) * inner, y + Math.sin(angle + 0.08) * inner);
+      ctx.stroke();
+    }
+  }
+
   function drawPossibilityField(time) {
     ctx.save();
+    const stressMode = state.candidates.length > 560;
     for (const c of state.candidates) {
-      const pos = candidatePosition(c, time);
+      const rawPos = candidatePosition(c, time);
       const pressure = pressureForCandidate(c, time);
+      const pos = candidateVisualPosition(rawPos, pressure, time);
       if (pressure > 0.86) {
-        drawCandidateAbsence(pos.x, pos.y, pressure, c.erasedUntil > time);
+        const suppressionEnd = Math.max(c.erasedUntil || 0, c.forbiddenUntil || 0);
+        const absencePresence = suppressionEnd > time
+          ? smootherstep01(clamp((suppressionEnd - time) / 3000, 0, 1))
+          : 1;
+        const dragAbsence = ((c.erasedBy || "").startsWith("drag-scar") && c.erasedUntil > time) || state.pointer.dragging;
+        drawCandidateAbsence(pos.x, pos.y, pressure, c.erasedUntil > time, absencePresence, dragAbsence);
         continue;
       }
+      const recoveryVisibility = candidateRecoveryVisibility(c, time);
       const readiness = c.probability * (1 - pressure);
-      const radius = 0.85 + c.amplitude * 2.2 + readiness * 2.4;
+      const radius = (0.72 + c.amplitude * 1.9 + readiness * 2.15) * lerp(0.34, 1, easeOutCubic(recoveryVisibility));
       const hue = hueForCandidate(c);
-      const light = 42 + readiness * 34;
-      const alpha = clamp(0.08 + readiness * 0.58 - pressure * 0.25, 0.015, 0.86);
+      const light = 34 + recoveryVisibility * 4 + readiness * 30;
+      const alpha = clamp((0.045 + readiness * 0.48 - pressure * 0.3) * recoveryVisibility, 0.004, 0.72);
 
-      if (readiness > 0.62) {
-        ctx.shadowColor = `hsla(${hue}, 60%, 58%, ${0.28 * readiness})`;
-        ctx.shadowBlur = 8 + readiness * 16;
+      if (!stressMode && recoveryVisibility > 0.68 && readiness > 0.72 && pressure < 0.35) {
+        ctx.shadowColor = `hsla(${hue}, 42%, 58%, ${0.18 * readiness})`;
+        ctx.shadowBlur = 5 + readiness * 10;
       } else {
         ctx.shadowBlur = 0;
       }
 
-      ctx.fillStyle = `hsla(${hue}, ${28 + c.timbre * 38}%, ${light}%, ${alpha})`;
+      ctx.fillStyle = `hsla(${hue}, ${22 + c.timbre * 28}%, ${light}%, ${alpha})`;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, radius, 0, TAU);
       ctx.fill();
 
       if (pressure > 0.56) {
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = `rgba(0, 0, 0, ${0.3 + pressure * 0.42})`;
+        ctx.strokeStyle = `rgba(0, 0, 0, ${0.34 + pressure * 0.44})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, radius + pressure * 5, 0, TAU);
@@ -1488,18 +2116,25 @@
     ctx.restore();
   }
 
-  function drawCandidateAbsence(x, y, pressure, erased) {
+  function drawCandidateAbsence(x, y, pressure, erased, presence = 1, dragAbsence = false) {
+    if (presence <= 0.01) return;
     const radius = erased ? 3.8 + pressure * 3.4 : 2.2 + pressure * 2.6;
     ctx.shadowBlur = 0;
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.34 + pressure * 0.46})`;
+    if (dragAbsence) {
+      ctx.fillStyle = `rgba(0, 0, 0, ${(0.2 + pressure * 0.24) * presence})`;
+      ctx.beginPath();
+      ctx.arc(x, y, (radius + 4.5) * lerp(0.78, 1, presence), 0, TAU);
+      ctx.fill();
+    }
+    ctx.fillStyle = `rgba(0, 0, 0, ${(dragAbsence ? 0.46 + pressure * 0.36 : 0.34 + pressure * 0.46) * presence})`;
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, TAU);
+    ctx.arc(x, y, radius * lerp(0.62, 1, presence), 0, TAU);
     ctx.fill();
-    if (erased) {
-      ctx.strokeStyle = `rgba(240, 238, 228, ${0.08 + pressure * 0.08})`;
+    if (erased && !dragAbsence) {
+      ctx.strokeStyle = `rgba(240, 238, 228, ${(0.08 + pressure * 0.08) * presence})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(x, y, radius + 2.5, 0, TAU);
+      ctx.arc(x, y, (radius + 2.5) * lerp(0.74, 1, presence), 0, TAU);
       ctx.stroke();
     }
   }
@@ -1513,29 +2148,35 @@
 
   function drawRejectedAfterimages(time) {
     ctx.save();
+    let threadCount = 0;
     for (const ghost of state.rejectedAfterimages) {
       const age = time - ghost.createdAt;
       if (age < 0) continue;
       const life = clamp(1 - age / ghost.life, 0, 1);
       const radius = ghost.radius * (1.1 + (1 - life) * 1.1);
-      if (life > 0.72 && ghost.anchorX !== undefined) {
-        ctx.strokeStyle = `hsla(${ghost.hue}, 32%, 74%, ${life * 0.11 * ghost.weight})`;
-        ctx.lineWidth = 0.75;
+      if (life > 0.24 && ghost.anchorX !== undefined && threadCount < 96) {
+        ctx.strokeStyle = `rgba(240, 238, 228, ${life * 0.125 * ghost.weight})`;
+        ctx.lineWidth = 0.85;
+        if (threadCount % 3 === 0) ctx.setLineDash([2, 12]);
+        else ctx.setLineDash([]);
         ctx.beginPath();
         ctx.moveTo(ghost.anchorX, ghost.anchorY);
         const midX = (ghost.anchorX + ghost.x) / 2 + Math.sin(age * 0.006 + ghost.x) * 12;
         const midY = (ghost.anchorY + ghost.y) / 2 + Math.cos(age * 0.005 + ghost.y) * 12;
         ctx.quadraticCurveTo(midX, midY, ghost.x, ghost.y);
         ctx.stroke();
+        threadCount += 1;
       }
-      ctx.strokeStyle = `hsla(${ghost.hue}, 44%, ${ghost.silent ? 66 : 72}%, ${life * 0.22 * ghost.weight})`;
-      ctx.fillStyle = `hsla(${ghost.hue}, 32%, 52%, ${life * 0.045 * ghost.weight})`;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `hsla(${ghost.hue}, 22%, ${ghost.silent ? 62 : 70}%, ${life * 0.16 * ghost.weight})`;
+      ctx.fillStyle = `rgba(240, 238, 228, ${life * 0.024 * ghost.weight})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(ghost.x, ghost.y, radius, 0, TAU);
       ctx.fill();
       ctx.stroke();
       if (life > 0.35) {
+        ctx.strokeStyle = `rgba(240, 238, 228, ${life * 0.078 * ghost.weight})`;
         ctx.beginPath();
         ctx.arc(ghost.x, ghost.y, radius * 0.42, Math.PI * 0.16, Math.PI * 1.28);
         ctx.stroke();
@@ -1548,18 +2189,21 @@
     ctx.save();
     for (const burst of state.erasureBursts) {
       const age = time - burst.createdAt;
+      const progress = clamp(age / burst.life, 0, 1);
       const life = clamp(1 - age / burst.life, 0, 1);
-      const radius = burst.radius * (0.72 + (1 - life) * 0.48);
-      const alpha = Math.pow(life, 0.85);
-      ctx.fillStyle = `rgba(0, 0, 0, ${0.42 + alpha * 0.3})`;
+      const presence = smoothstep(0, 0.12, progress) * smoothstep(0, 0.28, life);
+      if (presence <= 0.01) continue;
+      const radius = burst.radius * lerp(0.58, 1.14, easeOutCubic(progress));
+      const alpha = Math.pow(life, 0.9) * presence;
+      ctx.fillStyle = `rgba(0, 0, 0, ${alpha * 0.72})`;
       ctx.beginPath();
       ctx.arc(burst.x, burst.y, radius, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = `rgba(240, 238, 228, ${0.04 + alpha * 0.12})`;
+      ctx.strokeStyle = `rgba(240, 238, 228, ${alpha * 0.16})`;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 9]);
       ctx.beginPath();
-      ctx.arc(burst.x, burst.y, radius + 7, 0, TAU);
+      ctx.arc(burst.x, burst.y, radius + 4 + 5 * presence, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -1571,18 +2215,24 @@
     for (const trace of state.actualTraces) {
       const age = time - trace.createdAt;
       const life = clamp(1 - age / trace.life, 0, 1);
-      const hue = trace.silent ? 0 : hueForPolicy(trace.policy);
       const alpha = Math.pow(life, 0.82);
-      ctx.shadowBlur = trace.silent ? 0 : 22 * alpha;
-      ctx.shadowColor = `hsla(${hue}, 68%, 72%, ${0.4 * alpha})`;
+      ctx.shadowBlur = trace.silent ? 0 : 18 * alpha;
+      ctx.shadowColor = `rgba(240, 238, 228, ${0.24 * alpha})`;
 
-      ctx.strokeStyle = trace.silent
-        ? `rgba(240, 238, 228, ${0.42 * alpha})`
-        : `hsla(${hue}, 64%, 72%, ${0.72 * alpha})`;
-      ctx.lineWidth = trace.silent ? 1.25 : 1.6;
       const ruptureSpan = clamp(130 + trace.rejectedCount * 5 + trace.forbiddenDensity * 230, 150, state.mainHeight * 0.62);
       const fromY = clamp(trace.y - ruptureSpan * 0.5, 0, state.mainHeight);
       const toY = clamp(trace.y + ruptureSpan * 0.5, 0, state.mainHeight);
+      ctx.strokeStyle = `rgba(0, 0, 0, ${trace.silent ? 0.44 * alpha : 0.5 * alpha})`;
+      ctx.lineWidth = trace.silent ? 4 : 5.5;
+      ctx.beginPath();
+      ctx.moveTo(trace.x - 1.2, fromY);
+      ctx.lineTo(trace.x + Math.sin(age * 0.004) * 12, toY);
+      ctx.stroke();
+
+      ctx.strokeStyle = trace.silent
+        ? `rgba(240, 238, 228, ${0.3 * alpha})`
+        : `rgba(240, 238, 228, ${0.66 * alpha})`;
+      ctx.lineWidth = trace.silent ? 1 : 1.25;
       ctx.beginPath();
       ctx.moveTo(trace.x, fromY);
       ctx.lineTo(trace.x + Math.sin(age * 0.004) * 12, toY);
@@ -1597,7 +2247,7 @@
         ctx.fillStyle = `rgba(0, 0, 0, ${0.28 * alpha})`;
         ctx.fill();
       } else {
-        ctx.fillStyle = `hsla(${hue}, 70%, 72%, ${0.2 * alpha})`;
+        ctx.fillStyle = `rgba(240, 238, 228, ${0.15 * alpha})`;
         ctx.fill();
       }
 
@@ -1609,7 +2259,39 @@
         ctx.beginPath();
         ctx.arc(trace.x, trace.y, 2.2 + pulse * 4.5, 0, TAU);
         ctx.fill();
+        ctx.strokeStyle = `rgba(240, 238, 228, ${0.22 * pulse})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(trace.x - 18 * pulse, trace.y);
+        ctx.lineTo(trace.x + 18 * pulse, trace.y);
+        ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  function drawFieldLabels(time) {
+    if (!state.fieldLabels.length) return;
+    ctx.save();
+    ctx.font = "700 11px Inter, ui-sans-serif, system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    for (const label of state.fieldLabels) {
+      const age = time - label.createdAt;
+      if (age < 0) continue;
+      const life = clamp(1 - age / label.life, 0, 1);
+      const alpha = Math.min(1, smoothstep(0, 280, age)) * Math.pow(life, 0.8);
+      if (alpha <= 0.01) continue;
+      const color = label.kind === "forbidden"
+        ? `rgba(240, 238, 228, ${0.34 * alpha})`
+        : label.kind === "rejected"
+          ? `rgba(216, 184, 106, ${0.38 * alpha})`
+          : `rgba(240, 238, 228, ${0.54 * alpha})`;
+      ctx.strokeStyle = `rgba(0, 0, 0, ${0.48 * alpha})`;
+      ctx.lineWidth = 3;
+      ctx.strokeText(label.text, label.x, label.y);
+      ctx.fillStyle = color;
+      ctx.fillText(label.text, label.x, label.y);
     }
     ctx.restore();
   }
@@ -1666,7 +2348,7 @@
       const life = clamp((scar.expiresAt - time) / scar.life, 0, 1);
       ctx.strokeStyle = scar.silent
         ? `rgba(0, 0, 0, ${0.32 * life})`
-        : `rgba(240, 238, 228, ${0.12 * life})`;
+        : `rgba(240, 238, 228, ${0.18 * life})`;
       ctx.lineWidth = scar.silent ? 3 : 1;
       ctx.setLineDash(scar.silent ? [2, 11] : [8, 13]);
       ctx.beginPath();
@@ -1723,22 +2405,49 @@
         ctx.fillRect(x - 1, top + 8, 2, h - 16);
         continue;
       }
-      if (event.type === "interdiction") {
-        ctx.strokeStyle = "rgba(0, 0, 0, 0.88)";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(x - 6, top + h * 0.25);
-        ctx.lineTo(x + 6, top + h * 0.75);
-        ctx.moveTo(x + 6, top + h * 0.25);
-        ctx.lineTo(x - 6, top + h * 0.75);
-        ctx.stroke();
+      if (event.type === "interdiction" || event.type === "drag-interdiction") {
+        const lost = clamp((event.lostCount || 0) / Math.max(1, state.candidates.length * 0.12), 0, 1);
+        const y = top + h * 0.74;
+        if (event.type === "drag-interdiction") {
+          const width = 12 + lost * 28;
+          ctx.strokeStyle = `rgba(0, 0, 0, ${0.72 + lost * 0.2})`;
+          ctx.lineWidth = 5 + lost * 5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x - width * 0.55, y - h * 0.1);
+          ctx.lineTo(x + width * 0.55, y + h * 0.08);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(240, 238, 228, ${0.04 + lost * 0.06})`;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([1, 9]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.fillStyle = `rgba(0, 0, 0, ${0.74 + lost * 0.18})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 5 + lost * 7, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(240, 238, 228, ${0.05 + lost * 0.08})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(x, y, 8 + lost * 8, 0, TAU);
+          ctx.stroke();
+        }
         continue;
       }
 
       const forbidden = event.forbiddenDensity || 0;
       const rejected = event.rejected?.count || 0;
-      ctx.fillStyle = `rgba(0, 0, 0, ${0.28 + forbidden * 0.52})`;
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.32 + forbidden * 0.56})`;
       ctx.fillRect(x - 5, top + h * 0.6, 10, h * 0.28);
+      if (forbidden > 0.12) {
+        ctx.strokeStyle = `rgba(240, 238, 228, ${0.025 + forbidden * 0.055})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x - 6, top + h * 0.6);
+        ctx.lineTo(x + 6, top + h * 0.88);
+        ctx.stroke();
+      }
 
       ctx.fillStyle = `rgba(240, 238, 228, ${0.04 + Math.min(0.18, rejected * 0.007)})`;
       ctx.fillRect(x - Math.min(18, rejected * 0.75), top + h * 0.42, Math.min(36, rejected * 1.5), h * 0.18);
@@ -1788,6 +2497,7 @@
   }
 
   function updateReadouts() {
+    document.body.classList.toggle("readout-receded", state.started && nowSeconds() > 16);
     els.collapseReadout.textContent = `${state.collapseCount} collapses`;
     els.silenceReadout.textContent = `${state.silentCollapseCount} silent`;
     els.forbiddenReadout.textContent = `F(t) ${state.lastForbiddenDensity.toFixed(2)}`;
@@ -1819,6 +2529,14 @@
     if (els.panelToggle) {
       els.panelToggle.title = visible ? "Hide policy controls" : "Show policy controls";
     }
+  }
+
+  function setMuted(muted) {
+    state.muted = muted;
+    document.body.classList.toggle("is-muted", state.muted);
+    els.mute.setAttribute("aria-pressed", String(state.muted));
+    els.mute.textContent = state.muted ? "◌" : "◐";
+    audio.setMaster(state.settings.volume, state.muted);
   }
 
   function requestAudioStart() {
@@ -1871,6 +2589,8 @@
 
   function addScreenZone(kind, x, y, radius, strength, life, source) {
     const time = performance.now();
+    const visualTail = source === "drag-scar" ? 3600 : (source === "drag-begin" ? 2800 : 0);
+    const visualLife = life + visualTail;
     state.forbiddenZones.push({
       kind,
       x,
@@ -1879,7 +2599,10 @@
       strength,
       createdAt: time,
       expiresAt: time + life,
+      visualExpiresAt: time + visualLife,
       life,
+      visualLife,
+      visualTail,
       source
     });
   }
@@ -1981,7 +2704,10 @@
           strength: 0.72,
           createdAt: time,
           expiresAt: time + 14000,
+          visualExpiresAt: time + 17600,
           life: 14000,
+          visualLife: 17600,
+          visualTail: 3600,
           source: "drag-scar"
         };
         state.pointer.activeTrail = trail;
@@ -1989,16 +2715,19 @@
         addScreenZone("screen", state.pointer.pressStartX, state.pointer.pressStartY, state.settings.forbiddenRadius * 0.82, 0.54, 7600, "drag-begin");
       }
       if (time - state.pointer.lastScar > 42) {
-        const radius = state.settings.forbiddenRadius * (1.05 + Math.min(0.8, Math.abs(event.movementX || 0) / 30 + Math.abs(event.movementY || 0) / 30));
+        const dragBloom = state.pointer.hasDragged
+          ? smoothstep(12, 360, distance(state.pointer.x, state.pointer.y, state.pointer.pressStartX, state.pointer.pressStartY))
+          : 0;
+        const radius = state.settings.forbiddenRadius * (0.92 + dragBloom * 0.24);
         if (state.pointer.hasDragged) {
-          addScreenZone("screen", state.pointer.x, state.pointer.y, radius, 0.64, 7800, "drag-scar");
+          addScreenZone("screen", state.pointer.x, state.pointer.y, radius, 0.58, 9200, "drag-scar");
           state.pointer.activeTrail?.points.push({ x: state.pointer.x, y: state.pointer.y });
           state.guidance.dragCount += 1;
         }
         state.pointer.lastScar = time;
       }
     } else if (performance.now() - state.pointer.lastScar > 120) {
-      addScreenZone("screen", state.pointer.x, state.pointer.y, state.settings.forbiddenRadius * 0.66, 0.13, 1100, "cursor-wake");
+      addScreenZone("screen", state.pointer.x, state.pointer.y, state.settings.forbiddenRadius * 0.62, 0.12, 1500, "cursor-wake");
       state.pointer.lastScar = performance.now();
     }
   }
@@ -2059,6 +2788,7 @@
       width: Number(trail.width.toFixed(2)),
       points: trail.points.length
     }, lost);
+    addForbiddenFieldScar("drag-scar", event, lost, time, trail.points);
     trail.lostCount = event.lostCount;
     state.erasureBursts.push({
       x: end.x,
@@ -2098,20 +2828,6 @@
     const frozen = lost.length;
     state.guidance.clickCount += 1;
 
-    state.actualTraces.push({
-      x,
-      y,
-      frequency: null,
-      timbre: 0,
-      policy: "veto",
-      silent: true,
-      createdAt: time,
-      expiresAt: time + 4800,
-      life: 4800,
-      rejectedCount: frozen,
-      forbiddenDensity: state.lastForbiddenDensity
-    });
-
     const eventRecord = recordInterdiction("hard-veto", {
       id,
       x: Number((x / state.width).toFixed(4)),
@@ -2119,7 +2835,7 @@
       radius: Number(radius.toFixed(2)),
       frozenCandidates: frozen
     }, lost);
-    audio.playErasureGesture(x, y, radius, eventRecord.lostCount);
+    addForbiddenFieldScar("hard-veto", eventRecord, lost, time);
   }
 
   function handleKeyboard(event) {
@@ -2170,6 +2886,7 @@
     return {
       title: "Choir of Rejected Futures / 棄却された未来の合唱",
       theory: "Counterfactual Music",
+      visualEdition: "v0.3 Visual Dramaturgy Edition",
       seed: state.seed,
       exportedAt: new Date().toISOString(),
       runtimeSeconds: Number(nowSeconds().toFixed(3)),
@@ -2178,6 +2895,7 @@
       summary: {
         collapseCount: state.collapseCount,
         silentCollapseCount: state.silentCollapseCount,
+        fieldScarCount: state.fieldScars.length,
         currentForbiddenDensity: Number(state.lastForbiddenDensity.toFixed(4)),
         currentPolicy: policies[state.settings.policy]
       },
@@ -2186,6 +2904,25 @@
       policyChanges: state.policyChanges,
       interdictions: state.interdictions,
       recentInterdictionPressure: Number(state.recentInterdictionPressure.toFixed(4)),
+      visualDramaturgy: {
+        fieldScars: state.fieldScars.slice(-180).map((scar) => ({
+          kind: scar.kind,
+          source: scar.source,
+          silent: scar.silent,
+          policy: scar.policy,
+          createdAt: Number(((scar.createdAt - state.startTime) / 1000).toFixed(3)),
+          expiresIn: Number(Math.max(0, (scar.expiresAt - performance.now()) / 1000).toFixed(3)),
+          x: Number((scar.x / Math.max(1, state.width)).toFixed(4)),
+          y: Number((scar.y / Math.max(1, state.mainHeight)).toFixed(4)),
+          radius: scar.radius ? Number(scar.radius.toFixed(2)) : undefined,
+          rejectedCount: scar.rejectedCount,
+          lostCount: scar.lostCount,
+          forbiddenDensity: scar.forbiddenDensity !== undefined ? Number(scar.forbiddenDensity.toFixed(4)) : undefined,
+          sampleCount: scar.samples?.length || 0,
+          samples: scar.samples?.slice(0, 20),
+          points: scar.points?.slice(0, 34)
+        }))
+      },
       forbiddenZones: state.forbiddenZones.map((zone) => ({
         kind: zone.kind,
         source: zone.source,
@@ -2244,16 +2981,13 @@
       if (state.started) retryAudioUnlock();
       else startCollapse();
     });
-    els.dismiss.addEventListener("click", () => setOverlayVisible(false));
+    els.dismiss.addEventListener("click", () => {
+      setMuted(true);
+      startCollapse();
+    });
     els.panelToggle?.addEventListener("click", () => setControlPanelVisible(true));
     els.panelClose?.addEventListener("click", () => setControlPanelVisible(false));
-    els.mute.addEventListener("click", () => {
-      state.muted = !state.muted;
-      document.body.classList.toggle("is-muted", state.muted);
-      els.mute.setAttribute("aria-pressed", String(state.muted));
-      els.mute.textContent = state.muted ? "◌" : "◐";
-      audio.setMaster(state.settings.volume, state.muted);
-    });
+    els.mute.addEventListener("click", () => setMuted(!state.muted));
     els.reset.addEventListener("click", () => resetField());
     els.export.addEventListener("click", exportScore);
     els.pause?.addEventListener("click", () => {
@@ -2309,6 +3043,9 @@
     document.body.dataset.erasureTrailCount = String(state.erasureTrails.length);
     document.body.dataset.interdictionCount = String(state.interdictions.length);
     document.body.dataset.interdictionPressure = state.recentInterdictionPressure.toFixed(4);
+    document.body.dataset.fieldScarCount = String(state.fieldScars.length);
+    document.body.dataset.fieldLabelCount = String(state.fieldLabels.length);
+    document.body.dataset.visualEdition = "v0.3";
     const latestInterdiction = state.interdictions[state.interdictions.length - 1];
     document.body.dataset.lastInterdictionCount = latestInterdiction ? String(latestInterdiction.lostCount || 0) : "0";
     document.body.dataset.lastErasedFrequencyRange = latestInterdiction
@@ -2354,6 +3091,12 @@
       },
       get erasureTrailCount() {
         return state.erasureTrails.length;
+      },
+      get fieldScarCount() {
+        return state.fieldScars.length;
+      },
+      get fieldLabelCount() {
+        return state.fieldLabels.length;
       },
       get lastActual() {
         return state.lastActual;
