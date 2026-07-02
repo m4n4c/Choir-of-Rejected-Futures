@@ -2,6 +2,10 @@
 
 **Counterfactual Music / 反実仮想音楽**
 
+![A collapse in progress: pale actual incisions, faint rejected ghost threads, and a hard-veto void of forbidden futures](assets/collapse-loop.gif)
+
+*Every dot is a sound that has not happened yet. A collapse makes one actual (the warm vertical incision), leaves the rest as rejected ghosts (the cool dashed threads), and the viewer's own drags and clicks forbid futures outright (the black voids where possibility is simply missing).*
+
 ## Caption
 
 この作品では、音楽は「鳴った音」の連なりではなく、ひとつの音が現実化するたびに失われていく無数の可能性として現れる。画面に漂う粒は、まだ鳴っていない音の候補であり、システムはその中からただひとつを選び、残りを幽かなゴーストとして場に残す。鑑賞者は音を演奏するのではない。マウスの動きやクリックによって、これから鳴るはずだった未来を禁じ、消し、沈黙へ近づけていく。ここで聴こえるのは、音そのものだけではなく、選ばれなかった音、禁じられた音、そして二度と起こらないかもしれない未来たちの合唱である。
@@ -15,6 +19,15 @@
 - `F(t)` is the field of sounds that became forbidden and can no longer occur.
 
 The user does not play notes. The user forbids futures.
+
+## What You're Seeing
+
+The field is quiet by design; it is a score, not a music video. These four moments from a single session show what the quiet is made of:
+
+| Latent field | Actual + rejected | Forbidden erasure | Hard veto |
+| --- | --- | --- | --- |
+| ![Latent field: hundreds of possible sounds drifting before any collapse](assets/02-latent-field.png) | ![An actual collapse (pale vertical scar) with rejected ghosts left as dashed threads nearby](assets/03-actual-rejected.png) | ![A drag has erased a corridor of possible futures, leaving a dark scar in the field](assets/04-forbidden-erasure.png) | ![A click has hard-vetoed a local cluster, leaving a black void and sediment where futures used to drift](assets/hero-collapse.png) |
+| Hundreds of candidate sounds drift; none have happened yet. | `A(t)`: one candidate becomes real and scars the score. Nearby `R(t)` ghosts remain as faint threads. | Dragging reads as an eraser: `F(t)` removes a corridor of possible futures rather than drawing on top of them. | Clicking hard-vetoes nearby futures: they fall past the horizon and only absence remains. The score strip keeps the record. |
 
 ## v0.2 Refinement
 
@@ -37,6 +50,17 @@ This revision keeps the audio structure intact and strengthens the visual score:
 - Drag now reads closer to an eraser than a drawing tool: particles and grid lines disappear under the gesture, then possible sound slowly returns.
 - The bottom score strip now records drag and click interdictions as F-lane notation, while exported scores include `visualDramaturgy.fieldScars`.
 - The first 30 seconds use brief A/R/F labels and visual emphasis, then recede.
+
+## v0.4 Legibility and Gesture Grammar
+
+This revision changes no sound and no structure. It gives each of the three roles one consistent, quiet color, and corrects the two gestures whose visual grammar contradicted the concept:
+
+- `A(t)` **actual is warm**: the incision core, its residual wound, and the score-strip marks share the same amber. Silent collapses stay colorless, because refusal is not warmth.
+- `R(t)` **rejected is cool**: ghost threads, afterimage residues, and the R-lane share a faint blue-grey. (Previously the amber accent was split inconsistently between A and R labels.)
+- `F(t)` **forbidden stays achromatic**: active absence eats color, so it remains black sediment and voids.
+- The latent field is slightly more present: the dimmest candidates now have a visibility floor, so the field reads as hundreds of waiting sounds instead of near-darkness on common laptop screens.
+- The hard veto now absorbs instead of radiating: the click ring contracts past its own horizon and the lost futures visibly fall inward before settling as scar ticks. The most destructive gesture no longer borrows the visual grammar of a played note.
+- Per-future loss rings are gone entirely. Circling each absent candidate made the censored more present than it had been alive; absence that is annotated becomes presence. A veto now leaves only the infall, black sediment, and the missing texture of possibility. Enumerating what was lost is the work of the score strip and the exported JSON, never the field.
 
 ## How to Experience
 

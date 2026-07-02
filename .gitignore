@@ -8,3 +8,4 @@ counterfactual-score-*.json
 node_modules/
 .env
 .env.*
+.claude/

@@ -270,7 +270,7 @@ input[type="range"] {
 }
 
 body.readout-receded .state-readout {
-  opacity: 0.28;
+  opacity: 0.4;
   transform: translateY(7px);
 }
 

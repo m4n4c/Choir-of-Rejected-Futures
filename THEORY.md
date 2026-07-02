@@ -38,6 +38,8 @@ In v0.2, interdiction is also score material. A drag is an erasure pass through 
 
 In v0.3, forbidden sound is drawn as active absence. It bends and breaks the grid, dims or removes candidates, leaves black sediment, and records erasure as F-lane notation. A drag should not feel like drawing a musical line; it should feel like possible sounds being rubbed out and slowly returning. A click is not an actual sound event; it is a local future collapse.
 
+In v0.4, absence is no longer annotated. A veto contracts inward instead of radiating, the lost futures fall past the horizon, and the field keeps only sediment and missing texture. Absence that is circled becomes presence, so the field never circles what it has taken. Enumerating the lost is the work of the score, not the world.
+
 ## Counterfactual Harmony
 
 Harmony is the relation between the actual tone and the rejected cloud surrounding it. A collapse is consonant when its ghosts feel close. It is dissonant when the field around it remains dense, distant, or wounded.

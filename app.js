@@ -1770,7 +1770,7 @@
         ctx.stroke();
         ctx.strokeStyle = scar.silent
           ? `rgba(240, 238, 228, ${0.06 * life})`
-          : `rgba(240, 238, 228, ${0.045 + 0.11 * life})`;
+          : `rgba(236, 216, 170, ${0.05 + 0.12 * life})`;
         ctx.lineWidth = scar.silent ? 0.8 : 1;
         ctx.setLineDash(scar.silent ? [1, 14] : [12, 18]);
         ctx.beginPath();
@@ -1788,7 +1788,7 @@
           if (alpha <= 0.002) continue;
           const midX = (scar.x + point.x) * 0.5 + Math.sin((sample.phase || 0) + age * 0.0011) * 14;
           const midY = (scar.y + point.y) * 0.5 + Math.cos((sample.phase || 0) + age * 0.0013) * 10;
-          ctx.strokeStyle = `rgba(240, 238, 228, ${alpha})`;
+          ctx.strokeStyle = `rgba(202, 216, 230, ${alpha})`;
           ctx.lineWidth = 0.8;
           if (i % 3 === 0) ctx.setLineDash([2, 10]);
           else ctx.setLineDash([]);
@@ -1797,7 +1797,7 @@
           ctx.quadraticCurveTo(midX, midY, point.x, point.y);
           ctx.stroke();
           if (i % 4 === 0) {
-            ctx.fillStyle = `rgba(240, 238, 228, ${alpha * 0.86})`;
+            ctx.fillStyle = `rgba(202, 216, 230, ${alpha * 0.86})`;
             ctx.beginPath();
             ctx.arc(point.x, point.y, 0.9 + weight * 2.2, 0, TAU);
             ctx.fill();
@@ -1854,12 +1854,31 @@
             const d = Math.max(0.001, distance(point.x, point.y, scar.x, scar.y));
             const nx = (scar.x - point.x) / d;
             const ny = (scar.y - point.y) / d;
-            ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.38})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(point.x, point.y);
-            ctx.lineTo(point.x + nx * 10, point.y + ny * 10);
-            ctx.stroke();
+            const fall = clamp(age / 860, 0, 1);
+            if (fall < 1) {
+              // Lost futures stream inward past the horizon before settling as ticks.
+              const pull = Math.pow(fall, 2.3) * d * 0.86;
+              const fx = point.x + nx * pull;
+              const fy = point.y + ny * pull;
+              const fade = 1 - fall;
+              ctx.strokeStyle = `rgba(202, 216, 230, ${0.2 * fade})`;
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.moveTo(fx - nx * 8, fy - ny * 8);
+              ctx.lineTo(fx, fy);
+              ctx.stroke();
+              ctx.fillStyle = `rgba(202, 216, 230, ${0.42 * fade})`;
+              ctx.beginPath();
+              ctx.arc(fx, fy, 1.5, 0, TAU);
+              ctx.fill();
+            } else {
+              ctx.strokeStyle = `rgba(0, 0, 0, ${alpha * 0.38})`;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(point.x, point.y);
+              ctx.lineTo(point.x + nx * 10, point.y + ny * 10);
+              ctx.stroke();
+            }
           }
         }
       }
@@ -1975,10 +1994,13 @@
           zone.source
         );
       } else {
+        const hardVeto = zone.source === "hard-veto";
         drawVoidCircle(
           zone.x,
           zone.y,
-          zone.radius * lerp(softDrag ? 0.22 : 0.42, softDrag ? 1.02 : 1.06, easedProgress),
+          zone.radius * (hardVeto
+            ? lerp(1.18, 1, easedProgress)
+            : lerp(softDrag ? 0.22 : 0.42, softDrag ? 1.02 : 1.06, easedProgress)),
           zone.strength * (softDrag ? 0.82 : 1) * (0.22 + life * 0.68) * presence,
           time,
           detail,
@@ -2087,10 +2109,10 @@
       }
       const recoveryVisibility = candidateRecoveryVisibility(c, time);
       const readiness = c.probability * (1 - pressure);
-      const radius = (0.72 + c.amplitude * 1.9 + readiness * 2.15) * lerp(0.34, 1, easeOutCubic(recoveryVisibility));
+      const radius = (0.9 + c.amplitude * 1.9 + readiness * 2.15) * lerp(0.34, 1, easeOutCubic(recoveryVisibility));
       const hue = hueForCandidate(c);
-      const light = 34 + recoveryVisibility * 4 + readiness * 30;
-      const alpha = clamp((0.045 + readiness * 0.48 - pressure * 0.3) * recoveryVisibility, 0.004, 0.72);
+      const light = 38 + recoveryVisibility * 4 + readiness * 28;
+      const alpha = clamp((0.065 + readiness * 0.48 - pressure * 0.3) * recoveryVisibility, 0.018, 0.72);
 
       if (!stressMode && recoveryVisibility > 0.68 && readiness > 0.72 && pressure < 0.35) {
         ctx.shadowColor = `hsla(${hue}, 42%, 58%, ${0.18 * readiness})`;
@@ -2130,13 +2152,6 @@
     ctx.beginPath();
     ctx.arc(x, y, radius * lerp(0.62, 1, presence), 0, TAU);
     ctx.fill();
-    if (erased && !dragAbsence) {
-      ctx.strokeStyle = `rgba(240, 238, 228, ${(0.08 + pressure * 0.08) * presence})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(x, y, (radius + 2.5) * lerp(0.74, 1, presence), 0, TAU);
-      ctx.stroke();
-    }
   }
 
   function hueForCandidate(c) {
@@ -2155,7 +2170,7 @@
       const life = clamp(1 - age / ghost.life, 0, 1);
       const radius = ghost.radius * (1.1 + (1 - life) * 1.1);
       if (life > 0.24 && ghost.anchorX !== undefined && threadCount < 96) {
-        ctx.strokeStyle = `rgba(240, 238, 228, ${life * 0.125 * ghost.weight})`;
+        ctx.strokeStyle = `rgba(202, 216, 230, ${life * 0.14 * ghost.weight})`;
         ctx.lineWidth = 0.85;
         if (threadCount % 3 === 0) ctx.setLineDash([2, 12]);
         else ctx.setLineDash([]);
@@ -2169,14 +2184,14 @@
       }
       ctx.setLineDash([]);
       ctx.strokeStyle = `hsla(${ghost.hue}, 22%, ${ghost.silent ? 62 : 70}%, ${life * 0.16 * ghost.weight})`;
-      ctx.fillStyle = `rgba(240, 238, 228, ${life * 0.024 * ghost.weight})`;
+      ctx.fillStyle = `rgba(202, 216, 230, ${life * 0.028 * ghost.weight})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(ghost.x, ghost.y, radius, 0, TAU);
       ctx.fill();
       ctx.stroke();
       if (life > 0.35) {
-        ctx.strokeStyle = `rgba(240, 238, 228, ${life * 0.078 * ghost.weight})`;
+        ctx.strokeStyle = `rgba(202, 216, 230, ${life * 0.088 * ghost.weight})`;
         ctx.beginPath();
         ctx.arc(ghost.x, ghost.y, radius * 0.42, Math.PI * 0.16, Math.PI * 1.28);
         ctx.stroke();
@@ -2193,17 +2208,20 @@
       const life = clamp(1 - age / burst.life, 0, 1);
       const presence = smoothstep(0, 0.12, progress) * smoothstep(0, 0.28, life);
       if (presence <= 0.01) continue;
-      const radius = burst.radius * lerp(0.58, 1.14, easeOutCubic(progress));
+      // The veto swallows; it does not radiate. Disc and rim both contract.
+      const swallow = easeOutCubic(progress);
+      const radius = burst.radius * lerp(1.12, 0.6, swallow);
       const alpha = Math.pow(life, 0.9) * presence;
       ctx.fillStyle = `rgba(0, 0, 0, ${alpha * 0.72})`;
       ctx.beginPath();
       ctx.arc(burst.x, burst.y, radius, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = `rgba(240, 238, 228, ${alpha * 0.16})`;
+      const rim = 1 - swallow;
+      ctx.strokeStyle = `rgba(240, 238, 228, ${alpha * (0.07 + rim * 0.13)})`;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 9]);
       ctx.beginPath();
-      ctx.arc(burst.x, burst.y, radius + 4 + 5 * presence, 0, TAU);
+      ctx.arc(burst.x, burst.y, radius * lerp(0.6, 1.28, rim), 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -2217,7 +2235,7 @@
       const life = clamp(1 - age / trace.life, 0, 1);
       const alpha = Math.pow(life, 0.82);
       ctx.shadowBlur = trace.silent ? 0 : 18 * alpha;
-      ctx.shadowColor = `rgba(240, 238, 228, ${0.24 * alpha})`;
+      ctx.shadowColor = `rgba(226, 200, 148, ${0.26 * alpha})`;
 
       const ruptureSpan = clamp(130 + trace.rejectedCount * 5 + trace.forbiddenDensity * 230, 150, state.mainHeight * 0.62);
       const fromY = clamp(trace.y - ruptureSpan * 0.5, 0, state.mainHeight);
@@ -2231,7 +2249,7 @@
 
       ctx.strokeStyle = trace.silent
         ? `rgba(240, 238, 228, ${0.3 * alpha})`
-        : `rgba(240, 238, 228, ${0.66 * alpha})`;
+        : `rgba(238, 220, 178, ${0.7 * alpha})`;
       ctx.lineWidth = trace.silent ? 1 : 1.25;
       ctx.beginPath();
       ctx.moveTo(trace.x, fromY);
@@ -2247,19 +2265,19 @@
         ctx.fillStyle = `rgba(0, 0, 0, ${0.28 * alpha})`;
         ctx.fill();
       } else {
-        ctx.fillStyle = `rgba(240, 238, 228, ${0.15 * alpha})`;
+        ctx.fillStyle = `rgba(238, 220, 178, ${0.16 * alpha})`;
         ctx.fill();
       }
 
       if (!trace.silent && age < 520) {
         const pulse = 1 - age / 520;
         ctx.shadowBlur = 26 * pulse;
-        ctx.shadowColor = `rgba(240, 238, 228, ${0.34 * pulse})`;
-        ctx.fillStyle = `rgba(240, 238, 228, ${0.68 * pulse})`;
+        ctx.shadowColor = `rgba(226, 200, 148, ${0.38 * pulse})`;
+        ctx.fillStyle = `rgba(240, 226, 190, ${0.7 * pulse})`;
         ctx.beginPath();
         ctx.arc(trace.x, trace.y, 2.2 + pulse * 4.5, 0, TAU);
         ctx.fill();
-        ctx.strokeStyle = `rgba(240, 238, 228, ${0.22 * pulse})`;
+        ctx.strokeStyle = `rgba(238, 220, 178, ${0.24 * pulse})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(trace.x - 18 * pulse, trace.y);
@@ -2285,8 +2303,8 @@
       const color = label.kind === "forbidden"
         ? `rgba(240, 238, 228, ${0.34 * alpha})`
         : label.kind === "rejected"
-          ? `rgba(216, 184, 106, ${0.38 * alpha})`
-          : `rgba(240, 238, 228, ${0.54 * alpha})`;
+          ? `rgba(202, 216, 230, ${0.46 * alpha})`
+          : `rgba(216, 184, 106, ${0.6 * alpha})`;
       ctx.strokeStyle = `rgba(0, 0, 0, ${0.48 * alpha})`;
       ctx.lineWidth = 3;
       ctx.strokeText(label.text, label.x, label.y);
@@ -2387,12 +2405,14 @@
       ctx.stroke();
     }
 
-    if (elapsed < 34) {
-      ctx.fillStyle = "rgba(240, 238, 228, 0.36)";
-      ctx.font = "700 10px Inter, ui-sans-serif, system-ui, sans-serif";
+    if (elapsed < 40) {
+      ctx.font = "700 11px Inter, ui-sans-serif, system-ui, sans-serif";
       ctx.textBaseline = "middle";
+      ctx.fillStyle = "rgba(216, 184, 106, 0.72)";
       ctx.fillText("A actual", 12, top + h * 0.27);
+      ctx.fillStyle = "rgba(202, 216, 230, 0.62)";
       ctx.fillText("R rejected", 12, top + h * 0.5);
+      ctx.fillStyle = "rgba(240, 238, 228, 0.44)";
       ctx.fillText("F forbidden", 12, top + h * 0.74);
     }
 
@@ -2449,7 +2469,7 @@
         ctx.stroke();
       }
 
-      ctx.fillStyle = `rgba(240, 238, 228, ${0.04 + Math.min(0.18, rejected * 0.007)})`;
+      ctx.fillStyle = `rgba(202, 216, 230, ${0.05 + Math.min(0.2, rejected * 0.008)})`;
       ctx.fillRect(x - Math.min(18, rejected * 0.75), top + h * 0.42, Math.min(36, rejected * 1.5), h * 0.18);
 
       if (event.actual?.silent) {
@@ -2497,7 +2517,7 @@
   }
 
   function updateReadouts() {
-    document.body.classList.toggle("readout-receded", state.started && nowSeconds() > 16);
+    document.body.classList.toggle("readout-receded", state.started && nowSeconds() > 24);
     els.collapseReadout.textContent = `${state.collapseCount} collapses`;
     els.silenceReadout.textContent = `${state.silentCollapseCount} silent`;
     els.forbiddenReadout.textContent = `F(t) ${state.lastForbiddenDensity.toFixed(2)}`;
@@ -2819,8 +2839,8 @@
       y,
       radius,
       createdAt: time,
-      expiresAt: time + 4200,
-      life: 4200,
+      expiresAt: time + 2600,
+      life: 2600,
       source: "hard-veto"
     });
 
